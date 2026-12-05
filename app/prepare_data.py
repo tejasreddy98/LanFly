@@ -25,67 +25,57 @@ import modeling as m  # noqa: E402
 OUT = ROOT / "app" / "data"
 OUT.mkdir(parents=True, exist_ok=True)
 
-# 1. Shared modeling table and the best model so far (Elastic Net, feature set B),
-#    fitted exactly as in notebook 03: same alphas, l1 ratios and expanding-window CV.
-df, _ = m.build_model_table(verbose=False)
-train, test = m.split(df)
-feats = m.FEATURE_SETS["B"]
-cv = [(np.flatnonzero(train["year"] < v), np.flatnonzero(train["year"] == v)) for v in range(2019, 2023)]
-model = make_pipeline(StandardScaler(), ElasticNetCV(alphas=np.logspace(-6, 3, 80), l1_ratio=[.1, .5, .9],
-                                                     cv=cv, max_iter=50_000)).fit(train[feats], train["y"])
-df["pred_log"] = model.predict(df[feats])
-df["pred_count"] = np.expm1(df["pred_log"]).clip(lower=0)
-check = m.scores(test["y"], model.predict(test[feats]))
-print("Elastic Net B test scores:", {k: round(v, 4) for k, v in check.items()})
-
-coef = pd.DataFrame({"feature": feats, "coef_std": model[-1].coef_})
-coef.to_csv(OUT / "elasticnet_b_coefficients.csv", index=False)
-
-# 1b. Predictions from several models for the county page, all on the log1p scale.
-#     Settings mirror notebooks 03 (OLS/Ridge/Lasso/Elastic Net) and 03b (two-part model).
+# 1. Shared modeling table and every model, fitted for BOTH feature sets (A and B) so the app
+#    can switch between them. Settings mirror notebooks 03 (OLS/Ridge/Lasso/Elastic Net) and
+#    03b (two-part model): same alphas, l1 ratios and expanding-window CV.
 from sklearn.linear_model import LassoCV, LinearRegression, LogisticRegressionCV, RidgeCV  # noqa: E402
 
+df, _ = m.build_model_table(verbose=False)
+train, test = m.split(df)
+cv = [(np.flatnonzero(train["year"] < v), np.flatnonzero(train["year"] == v)) for v in range(2019, 2023)]
 ALPHAS = np.logspace(-6, 3, 80)
-sk_models = {
-    "Elastic Net (B)": (model, "B"),
-    "Elastic Net (A)": (make_pipeline(StandardScaler(), ElasticNetCV(alphas=ALPHAS, l1_ratio=[.1, .5, .9],
-                                                                     cv=cv, max_iter=50_000)), "A"),
-    "OLS (B)": (make_pipeline(StandardScaler(), LinearRegression()), "B"),
-    "Ridge (B)": (make_pipeline(StandardScaler(), RidgeCV(alphas=ALPHAS, cv=cv)), "B"),
-    "Lasso (B)": (make_pipeline(StandardScaler(), LassoCV(alphas=ALPHAS, cv=cv, max_iter=50_000)), "B"),
+LINEAR = {
+    "OLS": lambda: make_pipeline(StandardScaler(), LinearRegression()),
+    "Ridge": lambda: make_pipeline(StandardScaler(), RidgeCV(alphas=ALPHAS, cv=cv)),
+    "Lasso": lambda: make_pipeline(StandardScaler(), LassoCV(alphas=ALPHAS, cv=cv, max_iter=50_000)),
+    "Elastic Net": lambda: make_pipeline(StandardScaler(), ElasticNetCV(alphas=ALPHAS, l1_ratio=[.1, .5, .9],
+                                                                        cv=cv, max_iter=50_000)),
 }
-preds = {"Persistence baseline": df["lag_log_count"].to_numpy()}
-for name, (mdl, fs) in sk_models.items():
-    f = m.FEATURE_SETS[fs]
-    if mdl is not model:
-        mdl.fit(train[f], train["y"])
-    preds[name] = mdl.predict(df[f])
-
-# Two-part model (notebook 03b): P(any sightings) x ridge log1p(count | sightings).
-fB = m.FEATURE_SETS["B"]
 present = (train["slf_obs"] > 0).astype(int)
-clf = make_pipeline(StandardScaler(), LogisticRegressionCV(Cs=np.logspace(-4, 2, 20), cv=cv,
-                                                           scoring="neg_log_loss", max_iter=5000)).fit(train[fB], present)
 pos_tr = train[present == 1].reset_index(drop=True)
 pos_cv = [(np.flatnonzero(pos_tr["year"] < v), np.flatnonzero(pos_tr["year"] == v)) for v in range(2019, 2023)]
 pos_cv = [(a, b) for a, b in pos_cv if len(a) and len(b)]
-reg = make_pipeline(StandardScaler(), RidgeCV(alphas=ALPHAS, cv=pos_cv)).fit(pos_tr[fB], pos_tr["y"])
-preds["Two-part (B)"] = clf.predict_proba(df[fB])[:, 1] * np.clip(reg.predict(df[fB]), 0, None)
+
+preds, fsets, coefs = {"Persistence baseline": df["lag_log_count"].to_numpy()}, {"Persistence baseline": "-"}, []
+for fs in ["A", "B"]:
+    f = m.FEATURE_SETS[fs]
+    for name, make in LINEAR.items():
+        mdl = make().fit(train[f], train["y"])
+        preds[f"{name} ({fs})"], fsets[f"{name} ({fs})"] = mdl.predict(df[f]), fs
+        if name == "Elastic Net":
+            coefs.append(pd.DataFrame({"feature_set": fs, "feature": f, "coef_std": mdl[-1].coef_}))
+    # Two-part model (notebook 03b): P(any sightings) x ridge log1p(count | sightings).
+    clf = make_pipeline(StandardScaler(), LogisticRegressionCV(Cs=np.logspace(-4, 2, 20), cv=cv,
+                                                               scoring="neg_log_loss", max_iter=5000)).fit(train[f], present)
+    reg = make_pipeline(StandardScaler(), RidgeCV(alphas=ALPHAS, cv=pos_cv)).fit(pos_tr[f], pos_tr["y"])
+    preds[f"Two-part ({fs})"] = clf.predict_proba(df[f])[:, 1] * np.clip(reg.predict(df[f]), 0, None)
+    fsets[f"Two-part ({fs})"] = fs
+pd.concat(coefs).to_csv(OUT / "elasticnet_coefficients.csv", index=False)
 
 long = []
 is_test = (df["split"] == "test").to_numpy()
 for name, p in preds.items():
     rmse = float(np.sqrt(((p[is_test] - df.loc[is_test, "y"]) ** 2).mean()))
     print(f"  {name:<24} test RMSE {rmse:.4f}")
-    long.append(pd.DataFrame({"fips": df["fips"], "year": df["year"], "model": name, "pred_log": p,
-                              "pred_count": np.expm1(p).clip(min=0), "test_rmse": rmse}))
+    long.append(pd.DataFrame({"fips": df["fips"], "year": df["year"], "model": name, "feature_set": fsets[name],
+                              "pred_log": p, "pred_count": np.expm1(p).clip(min=0), "test_rmse": rmse}))
 pd.concat(long).to_parquet(OUT / "model_predictions.parquet", index=False)
 
 # 2. County-year table for the maps: every county-year in the region box (not just modeled rows).
 cy = pd.read_parquet(ds.PROCESSED / "county_year_effort.parquet")
 cy = cy[cy["year"].isin(m.YEARS)]
 counties = ds.load_counties()
-keep_cols = ["fips", "year", "split", "y", "pred_log", "pred_count", "lag_log_count",
+keep_cols = ["fips", "year", "split", "y", "lag_log_count",
              "tavg_annual", "tmin_winter", "tmax_summer", "precip_annual",
              "toh_rate_train", "metro", "census_division"]
 app_cy = cy.merge(df[keep_cols], on=["fips", "year"], how="left")  # cy already has state, county, slf_per_10k

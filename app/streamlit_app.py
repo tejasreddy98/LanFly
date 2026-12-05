@@ -32,7 +32,7 @@ def load():
     log = pd.read_csv(LOG)
     # Rows kept only for the record (removed or duplicated experiments) are not shown.
     log = log[~log["notes"].fillna("").str.startswith("KEPT FOR THE RECORD")]
-    coef = pd.read_csv(DATA / "elasticnet_b_coefficients.csv")
+    coef = pd.read_csv(DATA / "elasticnet_coefficients.csv")
     hosts = pd.read_parquet(DATA / "county_hosts.parquet")
     preds = pd.read_parquet(DATA / "model_predictions.parquet")
     return cy, geo, log, coef, hosts, preds
@@ -43,17 +43,41 @@ cy, geo, log, coef, hosts, preds = load()
 MAP_METRICS = {
     "Reported sightings (count)": ("slf_obs", "log"),
     "Sightings per 10,000 observations (effort-adjusted rate)": ("slf_per_10k", "log"),
-    "Predicted sightings (Elastic Net, feature set B)": ("pred_count", "log"),
+    "Predicted sightings (two-part model)": ("pred_count", "log"),
     "Prediction residual, log(1 + count) scale (predicted − observed)": ("resid", "diverging"),
     "Observer effort (total iNaturalist observations)": ("all_obs", "log"),
     "Mean annual temperature (°F)": ("tavg_annual", "linear"),
     "Minimum winter temperature (°F)": ("tmin_winter", "linear"),
     "Annual precipitation (in)": ("precip_annual", "linear"),
 }
-cy["resid"] = cy["pred_log"] - cy["y"]
+FEATURE_SETS = {
+    "A": "Feature set A: effort, climate, location",
+    "B": "Feature set B: A + last year's sightings",
+}
+FS_DETAIL = {
+    "A": "7 predictors: observer effort, mean annual temperature, minimum winter temperature, mean summer "
+         "maximum temperature, annual precipitation, latitude, longitude.",
+    "B": "8 predictors: everything in A plus the previous year's sighting count (log).",
+}
 
 st.sidebar.title("Spotted Lanternfly Population Model")
 page = st.sidebar.radio("Section", ["Spatial Distribution", "County-Level Predictions", "Model Evaluation", "Project Overview"])
+st.sidebar.divider()
+FS = st.sidebar.radio("Feature set", list(FEATURE_SETS), format_func=FEATURE_SETS.get, index=0,
+                      help="Switches every prediction, map and table in the app between the two predictor sets.")
+st.sidebar.caption(FS_DETAIL[FS])
+MAP_MODEL = f"Two-part ({FS})"   # best model within each feature set; used for the maps
+
+# Attach the selected feature set's map-model predictions to the county-year table.
+_mp = preds.loc[preds["model"] == MAP_MODEL, ["fips", "year", "pred_log", "pred_count"]]
+cy = cy.merge(_mp, on=["fips", "year"], how="left")
+cy["resid"] = cy["pred_log"] - cy["y"]
+
+
+def fs_banner():
+    """One-line reminder of which feature set the page is showing."""
+    st.info(f"**Showing {FEATURE_SETS[FS]}.** {FS_DETAIL[FS]} Switch feature sets in the sidebar.", icon=None)
+
 st.sidebar.caption("DS 6021 Final Project, University of Virginia\n\nT. Reddy, L. Vrouwenvelder, N. Safdari, M. Wagner, A. Witzel")
 
 # ---------------------------------------------------------------- Map helpers
@@ -95,6 +119,7 @@ HOVER_LABELS = {"slf_obs": "Observed", "all_obs": "Observer effort", "pred_count
 # ---------------------------------------------------------------- Spatial distribution
 if page == "Spatial Distribution":
     st.title("Spatial Distribution of Reported Sightings")
+    fs_banner()
     tab1, tab2, tab3 = st.tabs(["Single variable", "Observed vs. predicted", "Host plants"])
 
     with tab1:
@@ -125,7 +150,7 @@ if page == "Spatial Distribution":
         m1.plotly_chart(county_map(d, "slf_obs", "log", HOVER, height=430, vmax=vmax, title="Observed"),
                         width="stretch")
         m2.plotly_chart(county_map(d, "pred_count", "log", HOVER, height=430, vmax=vmax,
-                                   title="Predicted (Elastic Net, feature set B)"), width="stretch")
+                                   title=f"Predicted (two-part model, feature set {FS})"), width="stretch")
 
         s1, s2 = st.columns([3, 2])
         lim = np.log10(max(d["slf_obs"].max(), d["pred_count"].max()) + 1) + .1
@@ -179,19 +204,21 @@ if page == "Spatial Distribution":
 # ---------------------------------------------------------- County predictions
 elif page == "County-Level Predictions":
     st.title("Observed and Predicted Sightings by County")
+    fs_banner()
     modeled = cy.dropna(subset=["pred_log"])
     totals = modeled.groupby("label")["slf_obs"].sum()
     options = sorted(totals.index)
     c1, _ = st.columns([1, 2])
     county = c1.selectbox("County", options, index=options.index(totals.idxmax()))
-    model_rmse = preds.groupby("model")["test_rmse"].first().sort_values()
+    in_fs = preds[preds["feature_set"].isin([FS, "-"])]
+    model_rmse = in_fs.groupby("model")["test_rmse"].first().sort_values()
     chosen = st.multiselect(
-        "Models (ordered by test RMSE)", list(model_rmse.index),
-        default=["Two-part (B)", "Elastic Net (B)", "Persistence baseline"],
-        format_func=lambda n: f"{n}  ·  RMSE {model_rmse[n]:.3f}")
+        f"Models (feature set {FS}, ordered by test RMSE)", list(model_rmse.index),
+        default=[f"Two-part ({FS})", f"Elastic Net ({FS})", "Persistence baseline"],
+        format_func=lambda n: f"{n}  ·  RMSE {model_rmse[n]:.3f}", key=f"models_{FS}")
     d = cy[cy["label"] == county].sort_values("year")
     fips = d["fips"].iloc[0]
-    p = preds[(preds["fips"] == fips) & preds["model"].isin(chosen)]
+    p = in_fs[(in_fs["fips"] == fips) & in_fs["model"].isin(chosen)]
 
     fig = go.Figure()
     fig.add_vrect(x0=2022.5, x1=2025.5, fillcolor="#B23A24", opacity=.08, line_width=0,
@@ -230,27 +257,55 @@ elif page == "Model Evaluation":
              "using identical observations. Error metrics are computed on the log(1 + count) scale; "
              "lower RMSE and MAE indicate better predictive accuracy.")
     log["run"] = log["model"] + log["feature_set"].map(lambda f: "" if f == "-" else f" ({f})")
-    order = log.sort_values("test_RMSE")
+    log["family"] = log["model"].replace({"ElasticNet": "Elastic Net", "Two-part (logistic + ridge)": "Two-part"})
+
+    st.subheader("Feature set A vs. B")
+    both = log[log["feature_set"].isin(["A", "B"])]
+    order_fam = (both[both["feature_set"] == "A"].sort_values("test_RMSE")["family"].tolist())
+    cmp = px.bar(both, x="family", y="test_RMSE", color="feature_set", barmode="group", text="test_RMSE",
+                 category_orders={"family": order_fam, "feature_set": ["A", "B"]},
+                 color_discrete_map={"A": "#2D6A6E", "B": "#E9A08F"},
+                 labels={"family": "", "test_RMSE": "Test RMSE (lower is better)", "feature_set": "Feature set"})
+    base = log.loc[log["model"] == "Baseline: persistence", "test_RMSE"]
+    if len(base):
+        cmp.add_hline(y=float(base.iloc[0]), line_dash="dash", line_color="grey",
+                      annotation_text="Persistence baseline", annotation_position="top right")
+    cmp.update_traces(texttemplate="%{text:.3f}", textposition="outside")
+    cmp.update_layout(height=380, margin=dict(t=10), legend=dict(orientation="h", y=1.08))
+    st.plotly_chart(cmp, width="stretch")
+    best = {fs: both[both["feature_set"] == fs].nsmallest(1, "test_RMSE").iloc[0] for fs in ["A", "B"]}
+    k1, k2 = st.columns(2)
+    for col_, fs in zip((k1, k2), ["A", "B"]):
+        col_.metric(f"Best model, feature set {fs}", f"{best[fs]['family']} · RMSE {best[fs]['test_RMSE']:.3f}",
+                    help=FS_DETAIL[fs])
+    st.caption("Each model family is fitted once per feature set on the same rows. The only difference between "
+               "A and B is whether the previous year's sighting count is a predictor.")
+
+    st.subheader(f"All runs, feature set {FS}")
+    fs_banner()
+    shown = log[log["feature_set"].isin([FS, "-"]) | log["feature_set"].str.startswith(FS + "+")]
+    order = shown.sort_values("test_RMSE")
     fig = px.bar(order, x="test_RMSE", y="run", orientation="h", color="notebook",
                  labels={"test_RMSE": "Test RMSE", "run": "", "notebook": "Notebook"}, text="test_RMSE")
     fig.update_traces(texttemplate="%{text:.3f}", textposition="outside")
-    fig.update_layout(height=420, yaxis=dict(autorange="reversed"), margin=dict(t=10))
+    fig.update_layout(height=60 + 34 * len(order), yaxis=dict(autorange="reversed"), margin=dict(t=10))
     st.plotly_chart(fig, width="stretch")
     st.dataframe(order[["run", "notebook", "test_RMSE", "test_MAE", "test_R2", "n_train", "n_test", "notes"]].rename(columns={
                      "run": "Model", "notebook": "Notebook", "test_RMSE": "RMSE", "test_MAE": "MAE",
                      "test_R2": "R²", "n_train": "n (train)", "n_test": "n (test)", "notes": "Notes"}),
                  hide_index=True, width="stretch")
 
-    st.subheader("Standardized Coefficients: Elastic Net (feature set B)")
+    st.subheader(f"Standardized Coefficients: Elastic Net (feature set {FS})")
     names = {"log_effort": "Observer effort (log)", "tavg_annual": "Mean annual temperature",
              "tmin_winter": "Minimum winter temperature", "tmax_summer": "Mean summer maximum temperature",
              "precip_annual": "Annual precipitation", "lat": "Latitude", "lon": "Longitude",
              "lag_log_count": "Previous-year sightings (log)"}
-    c = coef.assign(feature=coef["feature"].map(names).fillna(coef["feature"]))
+    c = coef[coef["feature_set"] == FS]
+    c = c.assign(feature=c["feature"].map(names).fillna(c["feature"]))
     c = c.reindex(c["coef_std"].abs().sort_values().index)
     fig = px.bar(c, x="coef_std", y="feature", orientation="h",
                  labels={"coef_std": "Standardized coefficient (log scale)", "feature": ""})
-    fig.update_layout(height=360, margin=dict(t=10))
+    fig.update_layout(height=60 + 38 * len(c), margin=dict(t=10))
     st.plotly_chart(fig, width="stretch")
     st.caption("Coefficients correspond to a one-standard-deviation change in each predictor. The temperature "
                "predictors are highly collinear, so their individual coefficients should be interpreted jointly.")

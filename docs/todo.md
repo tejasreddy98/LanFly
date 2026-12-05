@@ -30,9 +30,9 @@ Preliminary Ridge / Lasso / Elastic Net on `log1p(slf_obs)` with log effort as a
 
 - [ ] Team interpretation written _(moved out of the notebooks; see the shared Google Doc)_
 - [x] Decide whether feature set B's spread feature (last year's count) belongs in the final model _(yes: largest single improvement; README Decisions Made 6)_
-- [x] Feature set A chose no penalty (alpha at the bottom of the grid): discuss whether regularization is needed for these predictors, or only once more features are added _(plain OLS added: A identical, B 0.529 vs. 0.525 for Elastic Net)_
+- [x] Feature set A chose no penalty (alpha at the bottom of the grid): discuss whether regularization is needed for these predictors, or only once more features are added _(plain OLS added: A identical, B 0.524 vs. 0.520 for Elastic Net)_
 - [x] Try a regularized Poisson / negative binomial model on `slf_obs` with log effort as a comparison; also a two-part model for the zeros (88% of county-years) _(negative binomial tried and removed; two-part model is the best, notebook 03b)_
-- [x] Revisit the EDA 1b note: the log-log slope is about 0.51, so an effort *offset* (which fixes the slope at 1) isn't supported. Bears on the response-variable decision in EDA section 1. _(settled: effort is a predictor, not an offset)_
+- [x] Revisit the EDA 1b note: the log-log slope is about 0.53, so an effort *offset* (which fixes the slope at 1) isn't supported. Bears on the response-variable decision in EDA section 1. _(settled: effort is a predictor, not an offset)_
 - [ ] _Not pursued (future work)._ Add a spatial holdout (e.g., hold out states) alongside the temporal one
 
 

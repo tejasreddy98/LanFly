@@ -239,6 +239,10 @@ def fetch_gbif_county_counts(years, taxon_key=None, refresh=False):
 
     out = pd.concat(frames, ignore_index=True).sort_values(["fips", "year"])
     out.to_csv(path, index=False)
+    # Several GADM areas can map to one FIPS (former independent cities merged into their county,
+    # e.g. Clifton Forge -> Alleghany and Bedford city -> Bedford, VA). Sum them so each
+    # county-year appears once; without this, later joins duplicate those rows.
+    out = out.groupby(["fips", "year"], as_index=False)["n_obs"].sum()
     return out[out["year"].isin(years)].reset_index(drop=True)
 
 
