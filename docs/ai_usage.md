@@ -13,7 +13,7 @@ Written explanations/interpretations/reflections are done by hand.
 | 2026-11-03 | Claude Code (Claude Opus 5.5) | lydemapr survey loader; iNaturalist vs. field-survey comparison (EDA 02b) | `src/data_sources.py` (lydemapr section), `notebooks/02b_inat_vs_lydemapr.ipynb`, `requirements.txt` (added scipy, statsmodels) | See below |
 | 2026-11-03 | Claude Code (Claude Opus 5.5) | FIA host-tree and GBIF Tree of Heaven loaders; host-plant EDA (02c) | `src/data_sources.py` (host plants section), `notebooks/02c_host_plants.ipynb` | See below |
 | 2026-11-17 | Claude Code (Claude Opus 5.5) | County categorical features: rural-urban codes, EPA ecoregions, interstates, rail, Census division (EDA 02d) | `src/data_sources.py` (county features section), `notebooks/02d_county_features.ipynb`, `requirements.txt` (added xlrd) | See below |
-| 2026-11-17 | Claude Code (Claude Opus 5.5) | Shared modeling table, experiment log, negative binomial model (notebook 04) | `src/modeling.py`, `notebooks/04_negative_binomial.ipynb`, `experiments/experiment_log.csv` | See below |
+| 2026-11-17 | Claude Code (Claude Opus 5.5) | Shared modeling table, experiment log, negative binomial model (notebook 04; notebook later removed on 2026-12-05, runs kept in the log) | `src/modeling.py`, `notebooks/04_negative_binomial.ipynb`, `experiments/experiment_log.csv` | See below |
 | 2026-11-20 | Claude Code (Claude Opus 5.5) | Streamlit app skeleton (map explorer, county predictions, model comparison) and its data prep | `app/streamlit_app.py`, `app/prepare_data.py`, `app/data/`, `app/requirements.txt`, `requirements.txt` (added streamlit, plotly) | See below |
 | 2026-12-02 | Claude Code (Claude Opus 5.5) | Unsupervised learning: k-means county clusters; cluster labels tested as a feature (a PCA section was later removed because PCA was not covered in class) | `notebooks/02e_clustering.ipynb` (originally 05), `data/processed/county_clusters.csv`, `experiments/experiment_log.csv` (1 run) | See below |
 | 2026-12-05 | Claude Code (Claude Opus 5.5) | Logged notebook 03's Ridge, Lasso and Elastic Net runs (A and B) to the experiment log; marked superseded negative binomial rows | `notebooks/03_regularized_regression.ipynb` (new section 8), `experiments/experiment_log.csv` | See below |
@@ -67,7 +67,7 @@ Written explanations/interpretations/reflections are done by hand.
 - **Finding flagged in the notebook:** Level I ecoregion has only 2 testable groups in the invasion region, so Level III is the usable version.
 - **Run:** executed end to end in the project `.venv` with no errors.
 
-## Verification: 2026-11-17 modeling table and negative binomial (04)
+## Verification: 2026-11-17 modeling table and negative binomial (04, later removed)
 - **Shared table reproduces notebook 03 exactly:** same filter steps and row counts (35,827 → 8,790; train 5,309, test 3,481), persistence baseline RMSE 0.556 / MAE 0.214, and Elastic Net (B) re-fitted with notebook 03's settings scores RMSE 0.525 / MAE 0.251, matching the reported values.
 - **Leakage:** the Tree of Heaven sighting rate added in feature set C uses training years (≤2022) only; scalers are fitted on training years only.
 - **Fitting problems found and fixed:** the first optimizer (BFGS from default start) failed to converge for feature set B and produced infinite α. The model is now started from the Poisson solution with Newton's method, falling back to BFGS; all three feature sets converge (reported in the notebook).
@@ -124,3 +124,4 @@ Prompts were given conversationally in Claude Code. Key requests:
 14. "Log the unlogged linear models. Let's keep old experiments to be thorough, but make a note."
 15. "Before we commit and push, let's address the duplicate models in the notebooks."
 16. "Yes, add OLS, and let's remove the negative binomial model."
+17. "Go ahead with 1-7, then let me review" (repo tidy-up: README data sources and decisions, to-do status, walkthrough deck labeled internal).

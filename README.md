@@ -16,7 +16,7 @@ Michael Wagner - vfb8rk
 
 Aaron Witzel - asy3fx
 
-**Problem Space:**
+**Problem Space** _(original proposal, September; the final data and predictors are in [Data Sources](#data-sources) and [Decisions Made](#decisions-made))_:
 
 We aim to create and compare prediction models (ones learned in class and outside the scope of the class) on Lantern Fly population in the US given a set of predictor variables describing the environment of these lantern flies to determine which factors affect their growth in population the most.
 The predictor variables we will be using are:
@@ -37,8 +37,30 @@ Some of the available datasets found so far are from sources such as
 - Tree of Heaven distribution maps (eddmaps through University of Georgia)
 - PRISM/Daymet (Temperature, Precipitation, other climate values)
 
+_Final choice: climate comes from NOAA nClimDiv county data instead of PRISM/Daymet, and Tree of Heaven from USFS FIA and GBIF instead of EDDMapS; season and propagation-timeline predictors were not built (last year's count is used as the spread predictor)._
 
 
+
+
+---
+
+## Data Sources
+
+Raw downloads are not committed; running the notebooks in order re-downloads them via [`src/data_sources.py`](src/data_sources.py) (exact URLs and parameters are there). Cleaned tables are committed in `data/processed/`.
+
+| Source | What we use | Access | Function | Notebook |
+|---|---|---|---|---|
+| iNaturalist | Research-grade spotted lanternfly sightings (US) | API: `api.inaturalist.org/v1/observations` (taxon 324726, place 1) | `fetch_inat` | 01 |
+| GBIF (iNaturalist dataset) | Observer effort (all-species observation counts) and Tree of Heaven sightings per county-year | API: `api.gbif.org/v1`, county facets mapped to FIPS | `fetch_gbif_county_counts`, `load_gadm_fips` | 02, 02c |
+| NOAA nClimDiv | Monthly county temperature (avg, max, min) and precipitation | `ncei.noaa.gov/pub/data/cirs/climdiv` | `load_climate` | 01 |
+| US Census cartographic boundaries 2020 | County outlines and FIPS codes | `www2.census.gov/geo/tiger/GENZ2020` | `load_counties` | 01 |
+| lydemapr (Zenodo 7976229) | Field-survey lanternfly density, 2014–2021, for validating iNaturalist | `zenodo.org/records/7976229` | `load_lyde` | 02b |
+| USFS FIA (EVALIDator API) | Host trees per county: Tree of Heaven, black walnut, maples, willows | `apps.fs.usda.gov/fiadb-api/fullreport` | `fetch_fia_hosts` | 02c |
+| USDA ERS Rural-Urban Continuum Codes (2023; 2013 for CT) | Metro status, rural-urban code, population | `ers.usda.gov` data files | `load_county_features` | 02d |
+| EPA Level III ecoregions | Ecoregion per county | EPA ecoregion shapefile (S3) | `load_county_features` | 02d |
+| Census TIGER 2023 roads and rails | Interstate and rail density per county | `www2.census.gov/geo/tiger/TIGER2023` | `load_county_features` | 02d |
+
+Data was downloaded October–November 2026; re-downloading adds newer records, so results may shift slightly.
 
 ---
 
@@ -53,37 +75,27 @@ Some of the available datasets found so far are from sources such as
 - Publicly deployed app (Streamlit, approved by the professor)
 - AI-usage document: AI-generated code flagged and how it was verified; any CLAUDE.md/prompts included. **No AI for written explanations or reflections.**
 
-### Open Decisions (resolve before modeling)
-1. **Response variable.** What does "population" mean given our data? Sightings are presence-only and biased by observer effort. Options: presence/absence, effort-adjusted report counts, spread/first detection, or true abundance (if survey data can be found).
-2. **Unit of analysis.** Point, grid cell, or county; time step (year, season, month).
-3. **Scope.** Geographic extent (invaded region vs. all US) and years covered.
-4. **Primary goal.** Prediction (forecast/map risk) vs. inference (which factors matter), or how both will be reported.
-5. **Stakeholder and cost of error.** Who uses the prediction, and is a missed infestation worse than a false alarm? This drives the evaluation metric.
-6. **Spread vs. environment.** Whether to include proximity/time-since-arrival predictors, which help forecasting but can mask environmental effects.
-7. **Predictors.** Final list, at least 4 numeric and 4 categorical, aligned to the same spatial/temporal unit.
-8. **Hypotheses.** State expected relationships (e.g., winter temperature limits establishment) before testing.
+### Decisions Made
+1. **Response:** log(1 + count) of research-grade iNaturalist sightings per county-year; observer effort is a predictor, not an offset (notebook 02). Counts track field-survey density (ρ ≈ 0.69, notebook 02b).
+2. **Unit:** county × year.
+3. **Scope:** eastern invasion region; county-years with ≥200 observations and full climate data; 2015–2025.
+4. **Goal:** predict next-year sightings per county; coefficients and odds ratios for interpretation.
+5. **Evaluation:** train 2015–2022, test 2023–2025; RMSE, MAE, R² (log scale) against baselines. No stakeholder-specific cost of error was set.
+6. **Spread vs. environment:** last year's count is included (feature set B) and is the largest single improvement.
+7. **Predictors:** effort, climate, location, last year's count, host plants, transport and land-use features (≥4 numeric and ≥4 categorical; full list in `src/modeling.py`).
+8. **Hypotheses:** stated by the team in the presentation.
 
-### Methodology Principles
-- **Validation** reflects the use case: hold out later years and/or regions rather than random splits; compare against a simple baseline.
-- **Multiple models** from the course (e.g., GLMs, regularized regression, KNN, tree-based), with the best clearly justified.
-- **Unsupervised learning** (k-means clustering, notebook 02e) is used to explore county groupings and tested as a model feature.
-- **Assumptions checked** (e.g., overdispersion, multicollinearity, spatial dependence) and discussed.
-- **Experiments tracked** in one consistent, reviewable place.
-- **Data preparation** documented: cleaning, missing data/imputation, transformations, and feature engineering tied to the problem.
+### Methodology
+- **Validation:** temporal holdout with baselines (training mean, effort only, persistence).
+- **Models:** OLS, Ridge, Lasso, Elastic Net (notebook 03) and a two-part logistic + ridge model (03b, best).
+- **Unsupervised learning:** k-means county clusters (02e), also tested as a model feature.
+- **Tracking:** every run in [`experiments/experiment_log.csv`](experiments/experiment_log.csv), same rows and metrics.
 
 ### Timeline
-| Week | Dates | Milestone |
-|---|---|---|
-| 9 | 10/19–10/23 | Resolve open decisions; repo and environment setup |
-| 10 | 10/26–10/30 | Data acquisition, cleaning, EDA; first baseline model |
-| 11 | 11/2–11/6 | Feature engineering; app scaffold (end-to-end skeleton) |
-| 12 | 11/9–11/13 | At least two modeling approaches compared |
-| 13 | 11/16–11/20 | PCA/clustering integrated; model refinement |
-| 14 | 11/23–11/27 | App deployed; conclusions drafted |
-| 15 | 11/30–12/6 | Slides, rehearsal, final repo cleanup, submission |
+Followed the course's suggested timetable; the app and clustering came later than planned.
 
 ### Roles
-_To be assigned:_ data pipeline · EDA/visualization · modeling · unsupervised learning · app · presentation/AI documentation.
+_To be completed by the team before submission:_ data pipeline · EDA/visualization · modeling · unsupervised learning · app · presentation/AI documentation.
 
 ### Repository Structure
 ```
@@ -93,7 +105,7 @@ notebooks/       EDA and modeling notebooks
 src/             reusable data and modeling code
 experiments/     experiment log (every model run, same train/test rows)
 app/             Streamlit dashboard and its small data files
-presentations/   project walkthrough slides (open the .html in a browser)
+presentations/   internal walkthrough deck (not the final presentation; open the .html in a browser)
 docs/            AI-usage log, to-do list, notes
 ```
 
@@ -108,23 +120,16 @@ Run the notebooks in order: `01_data_loading` (data); the EDA notebooks `02_eda`
 ## Modeling Table
 All models use one shared county-year table: 8,790 rows (train 2015–2022: 5,309; test 2023–2025: 3,481), 36 columns.
 - **Saved copy:** [`data/processed/model_table.csv`](data/processed/model_table.csv) (also `.parquet`), with the row count after each filter in `model_table_filter_steps.csv`.
-- **Source of truth:** `build_model_table()` in [`src/modeling.py`](src/modeling.py), which shows every merge, filter and feature definition. Feature sets A, B and C are listed in `FEATURE_SETS`.
+- **Source of truth:** `build_model_table()` in [`src/modeling.py`](src/modeling.py), which shows every merge, filter and feature definition. Feature sets A and B are listed in `FEATURE_SETS` (C is defined but unused).
 - **Use in a notebook:** `df = m.load_model_table()`, then `train, test = m.split(df)`. Log results with `m.log_experiment(...)`.
 - **Rebuild after changing the code or the processed data:** `cd src && python modeling.py`
 
 ## Streamlit App
-**Live app:** [lanfly.streamlit.app](https://lanfly.streamlit.app) (redeploys automatically on every push to `main`).
+Pages: Spatial Distribution (maps, observed vs. predicted, host plants), County-Level Predictions (compare models by county), Model Evaluation (from the experiment log) and Project Overview. It reads only `app/data/` (~1 MB, committed) and the experiment log.
 
-The dashboard in [`app/`](app/) has four pages: a county map explorer (sightings, effort, predictions and climate by year), actual vs. predicted sightings for any county, a model comparison built from [`experiments/experiment_log.csv`](experiments/experiment_log.csv), and an About page.
-
-Run it locally from the repo root:
 ```bash
-.venv/bin/streamlit run app/streamlit_app.py
+.venv/bin/streamlit run app/streamlit_app.py      # run locally
+.venv/bin/python app/prepare_data.py              # rebuild app/data after model changes
 ```
 
-The app reads only the small files in `app/data/` (committed, about 1 MB) plus the experiment log, so it needs no raw data or internet. After the modeling table or the chosen model changes, rebuild those files and commit them:
-```bash
-.venv/bin/python app/prepare_data.py
-```
-
-**Deploying (Streamlit Community Cloud, free):** sign in at [share.streamlit.io](https://share.streamlit.io) with GitHub, create an app from this repo, branch `main`, main file `app/streamlit_app.py`. It installs from [`app/requirements.txt`](app/requirements.txt) and redeploys on every push to `main`.
+Deployed on Streamlit Community Cloud from `main` (main file `app/streamlit_app.py`, installs [`app/requirements.txt`](app/requirements.txt)); it redeploys on every push.
