@@ -66,7 +66,7 @@ Some of the available datasets found so far are from sources such as
 ### Methodology Principles
 - **Validation** reflects the use case: hold out later years and/or regions rather than random splits; compare against a simple baseline.
 - **Multiple models** from the course (e.g., GLMs, regularized regression, KNN, tree-based), with the best clearly justified.
-- **Unsupervised learning** (PCA and/or clustering) is attempted and either used or rejected with explanation.
+- **Unsupervised learning** (k-means clustering, notebook 05) is used to explore county groupings and tested as a model feature.
 - **Assumptions checked** (e.g., overdispersion, multicollinearity, spatial dependence) and discussed.
 - **Experiments tracked** in one consistent, reviewable place.
 - **Data preparation** documented: cleaning, missing data/imputation, transformations, and feature engineering tied to the problem.
