@@ -241,7 +241,7 @@ elif page == "Model Evaluation":
                      "test_R2": "R²", "n_train": "n (train)", "n_test": "n (test)", "notes": "Notes"}),
                  hide_index=True, width="stretch")
 
-    st.subheader("Standardized Coefficients of the Best-Performing Model")
+    st.subheader("Standardized Coefficients: Elastic Net (feature set B)")
     names = {"log_effort": "Observer effort (log)", "tavg_annual": "Mean annual temperature",
              "tmin_winter": "Minimum winter temperature", "tmax_summer": "Mean summer maximum temperature",
              "precip_annual": "Annual precipitation", "lat": "Latitude", "lon": "Longitude",
