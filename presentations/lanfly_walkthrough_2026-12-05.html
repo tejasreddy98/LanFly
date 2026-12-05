@@ -19,7 +19,7 @@ body.shownotes aside.notes{display:block;position:absolute;left:0;right:0;bottom
 <h1 style="font-family:'Source Serif 4', Georgia, serif;font-size:104px;font-weight:600;line-height:1.08;width:1500px">Predicting spotted lanternfly populations</h1>
 <p style="font-size:40px;color:#C9D2D6;width:1400px">Where the project stands: data, key terms, notebooks, EDA, every model tried, k-means clustering and the app</p>
 <p style="position:absolute;left:128px;bottom:96px;width:1200px;font-size:26px;color:#9FAEB5">Status as of December 5, 2026 · submit 12/6 · present 12/7</p>
-<aside class="notes">Updated walkthrough. New since the Nov 17 version: Michael's two-part model (now the best), k-means clustering of counties (notebook 05), the deployed Streamlit app, the saved modeling table, and the revised rubric. PCA was tried and removed because it was not covered in class.</aside>
+<aside class="notes">Updated walkthrough. New since the Nov 17 version: Michael's two-part model (now the best), k-means clustering of counties (notebook 02e), the deployed Streamlit app, the saved modeling table, and the revised rubric. PCA was tried and removed because it was not covered in class.</aside>
 </section>
 
 <section id="question" data-transition="fade" style="background:#F6F3EC;color:#1F2A30;font-family:'IBM Plex Sans', Arial, sans-serif;padding:128px;display:flex;flex-direction:column;gap:56px">
@@ -180,6 +180,10 @@ body.shownotes aside.notes{display:block;position:absolute;left:0;right:0;bottom
 <p style="font-size:26px;font-weight:600;color:#B23A24">02d</p>
 <p style="font-size:24px;color:#4A5560">County features</p>
 </div>
+<div style="display:flex;flex-direction:column;gap:4px;background:#FFFDF8;padding:14px 20px;border:2px solid #DCD5C6;border-top:6px solid #B23A24;border-radius:12px">
+<p style="font-size:26px;font-weight:600;color:#B23A24">02e · new</p>
+<p style="font-size:24px;color:#4A5560">K-means clusters</p>
+</div>
 </div>
 <x-shape kind="arrow-right" style="background:#8A949A;width:40px;height:20px"></x-shape>
 <div style="flex:1;display:flex;flex-direction:column;gap:10px;background:#2D6A6E;padding:24px;border-radius:12px">
@@ -201,17 +205,13 @@ body.shownotes aside.notes{display:block;position:absolute;left:0;right:0;bottom
 <p style="font-size:26px;font-weight:600;color:#E9A08F">04</p>
 <p style="font-size:24px;color:#DCE3E6">Negative binomial</p>
 </div>
-<div style="display:flex;flex-direction:column;gap:4px;background:#1F2A30;padding:18px 20px;border-radius:12px">
-<p style="font-size:26px;font-weight:600;color:#E9A08F">05 · new</p>
-<p style="font-size:24px;color:#DCE3E6">K-means clusters</p>
-</div>
 </div>
 </div>
 <div style="display:flex;gap:32px">
 <p style="flex:1;font-size:24px;color:#4A5560"><b style="color:#1F2A30">Every notebook</b> starts with an AI-generated-code note and ends with a <b style="color:#1F2A30">Team interpretation</b> cell for us to write.</p>
 <p style="flex:1;font-size:24px;color:#4A5560"><b style="color:#1F2A30">Supporting docs:</b> README (roadmap), docs/todo.md (tracker), docs/ai_usage.md (AI log), experiments/experiment_log.csv, app/ (Streamlit)</p>
 </div>
-<aside class="notes">02b, 02c and 02d are side branches of the EDA: they validate the response and add predictors. The shared table pulls from all of them, so notebooks 03, 04 and 05 train and test on identical rows. The app reads small files written by app/prepare_data.py.</aside>
+<aside class="notes">02b–02e are side branches of the EDA: they validate the response and add predictors. The shared table pulls from all of them, so notebooks 02e, 03 and 04 train and test on identical rows. The app reads small files written by app/prepare_data.py.</aside>
 </section>
 
 <section id="nb01" data-transition="fade" style="background:#F6F3EC;color:#1F2A30;font-family:'IBM Plex Sans', Arial, sans-serif;padding:128px;display:flex;flex-direction:column;gap:48px">
@@ -529,7 +529,7 @@ body.shownotes aside.notes{display:block;position:absolute;left:0;right:0;bottom
 
 <section id="clusters" data-transition="fade" style="background:#F6F3EC;color:#1F2A30;font-family:'IBM Plex Sans', Arial, sans-serif;padding:128px;display:flex;flex-direction:column;gap:36px">
 <div style="display:flex;flex-direction:column;gap:16px">
-<p style="font-size:26px;font-weight:600;letter-spacing:3px;text-transform:uppercase;color:#B23A24">Notebook 05 · Unsupervised learning · new</p>
+<p style="font-size:26px;font-weight:600;letter-spacing:3px;text-transform:uppercase;color:#B23A24">Notebook 02e · Unsupervised learning · new</p>
 <h2 style="font-family:'Source Serif 4', Georgia, serif;font-size:64px;font-weight:600;line-height:1.15">K-means finds four kinds of county</h2>
 </div>
 <div style="display:flex;gap:48px;align-items:start">
@@ -573,7 +573,7 @@ body.shownotes aside.notes{display:block;position:absolute;left:0;right:0;bottom
 </div>
 </div>
 <p style="font-size:26px;color:#C9D2D6">Demo will be <b style="color:#F6F3EC">recorded</b>; the professor approved Streamlit and leaves the slide/demo split to us.</p>
-<aside class="notes">The app reads only small committed files in app/data (built by app/prepare_data.py) plus the experiment log, so it needs no raw data. It redeploys on every push to main. Its captions and overview text are AI drafts that the team must rewrite before submission. A cluster map page from notebook 05 is still optional. The free tier sleeps when idle, so open it before recording.</aside>
+<aside class="notes">The app reads only small committed files in app/data (built by app/prepare_data.py) plus the experiment log, so it needs no raw data. It redeploys on every push to main. Its captions and overview text are AI drafts that the team must rewrite before submission. A cluster map page from notebook 02e is still optional. The free tier sleeps when idle, so open it before recording.</aside>
 </section>
 
 <section id="decisions" data-transition="fade" style="background:#1F2A30;color:#F6F3EC;font-family:'IBM Plex Sans', Arial, sans-serif;padding:128px;display:flex;flex-direction:column;gap:48px">
@@ -596,7 +596,7 @@ body.shownotes aside.notes{display:block;position:absolute;left:0;right:0;bottom
 <div style="flex:1;display:flex;flex-direction:column;gap:20px;background:#2A383F;padding:44px;border-radius:16px">
 <h3 style="font-size:36px;font-weight:600;color:#E9A08F">Open</h3>
 <ul style="font-size:28px;color:#DCE3E6;line-height:1.45">
-<li>Team interpretation cells (03–05)</li>
+<li>Team interpretation cells (03–04, 02e)</li>
 <li>Rewrite app captions in our words</li>
 <li>Check Michael's NB (B) fit</li>
 <li>Final 8–10 slide deck</li>

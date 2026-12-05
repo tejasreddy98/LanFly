@@ -15,7 +15,7 @@ Written explanations/interpretations/reflections are done by hand.
 | 2026-11-17 | Claude Code (Claude Opus 5.5) | County categorical features: rural-urban codes, EPA ecoregions, interstates, rail, Census division (EDA 02d) | `src/data_sources.py` (county features section), `notebooks/02d_county_features.ipynb`, `requirements.txt` (added xlrd) | See below |
 | 2026-11-17 | Claude Code (Claude Opus 5.5) | Shared modeling table, experiment log, negative binomial model (notebook 04) | `src/modeling.py`, `notebooks/04_negative_binomial.ipynb`, `experiments/experiment_log.csv` | See below |
 | 2026-11-20 | Claude Code (Claude Opus 5.5) | Streamlit app skeleton (map explorer, county predictions, model comparison) and its data prep | `app/streamlit_app.py`, `app/prepare_data.py`, `app/data/`, `app/requirements.txt`, `requirements.txt` (added streamlit, plotly) | See below |
-| 2026-12-02 | Claude Code (Claude Opus 5.5) | Unsupervised learning: k-means county clusters; cluster labels tested as a feature (a PCA section was later removed because PCA was not covered in class) | `notebooks/05_clustering.ipynb`, `data/processed/county_clusters.csv`, `experiments/experiment_log.csv` (1 run) | See below |
+| 2026-12-02 | Claude Code (Claude Opus 5.5) | Unsupervised learning: k-means county clusters; cluster labels tested as a feature (a PCA section was later removed because PCA was not covered in class) | `notebooks/02e_clustering.ipynb` (originally 05), `data/processed/county_clusters.csv`, `experiments/experiment_log.csv` (1 run) | See below |
 
 ## Verification: 2026-10-27 data loading
 - **iNaturalist:** 98,859 rows vs. 98,856 from the API's `total_results` at the start (3 new sightings during the download); 0 duplicate IDs. The first attempt died silently at 23,800 rows, so the download was made resumable with retries.
@@ -80,7 +80,7 @@ Written explanations/interpretations/reflections are done by hand.
 - **Self-contained deploy:** the app reads only `app/data/` (~1 MB, committed) and `experiments/experiment_log.csv`, never `data/raw` or the network.
 - **Written text is a placeholder:** the About page and chart captions were drafted by AI and must be rewritten by the team (course rule on written explanations).
 
-## Verification: 2026-12-02 k-means clustering (05)
+## Verification: 2026-12-02 k-means clustering (02e, originally 05)
 - **No outcome leakage:** clusters use only predictor features averaged over training years (2015–2022); lanternfly counts are never an input.
 - **Bug found and fixed:** 115 counties enter the modeling sample only in the test years and initially got no cluster, so 196 test rows were silently treated as cluster 0. They are now assigned to the nearest fitted cluster from their own predictor values, and the notebook asserts every train and test row has a cluster.
 - **Choice of k made by a stated rule:** the highest silhouette for k ≥ 3 (k = 4, silhouette 0.248), shown next to the elbow plot.
@@ -101,3 +101,4 @@ Prompts were given conversationally in Claude Code. Key requests:
 10. "Before we build spread features, does it make sense to add another model?" then "Set up both [modeling table and experiment log] and start the negative binomial."
 11. "Let's work on the dashboard/application portion of the project" (framework chosen by the team: Streamlit, approved by the professor).
 12. "Where did we use unsupervised learning?" then "Pull first and start notebook 05" (k-means and PCA plan proposed by Claude and approved by the team), then "We didn't really cover PCA in class, so let's take that analysis out of the project."
+13. "Would the notebook fit better sequentially above the regularization and binomial models?" then "Rename it to 02e and update the references" (clustering moved into the EDA sequence).

@@ -66,7 +66,7 @@ Some of the available datasets found so far are from sources such as
 ### Methodology Principles
 - **Validation** reflects the use case: hold out later years and/or regions rather than random splits; compare against a simple baseline.
 - **Multiple models** from the course (e.g., GLMs, regularized regression, KNN, tree-based), with the best clearly justified.
-- **Unsupervised learning** (k-means clustering, notebook 05) is used to explore county groupings and tested as a model feature.
+- **Unsupervised learning** (k-means clustering, notebook 02e) is used to explore county groupings and tested as a model feature.
 - **Assumptions checked** (e.g., overdispersion, multicollinearity, spatial dependence) and discussed.
 - **Experiments tracked** in one consistent, reviewable place.
 - **Data preparation** documented: cleaning, missing data/imputation, transformations, and feature engineering tied to the problem.
@@ -103,7 +103,7 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 .venv/bin/jupyter lab notebooks/01_data_loading.ipynb
 ```
-Run the notebooks in order: `01_data_loading` (data), `02_eda` (EDA), then `03_regularized_regression` (first model). The first run downloads the data into `data/raw/` (about 10 minutes, mostly the iNaturalist API). Later runs use the cached files. AI usage is logged in [`docs/ai_usage.md`](docs/ai_usage.md).
+Run the notebooks in order: `01_data_loading` (data); the EDA notebooks `02_eda` (observer effort), `02b_inat_vs_lydemapr` (field-survey check), `02c_host_plants`, `02d_county_features` and `02e_clustering` (k-means county types); then the models `03_regularized_regression`, `03_regularized_regression_michael` (two-part model) and `04_negative_binomial`. The first run downloads the data into `data/raw/` (about 10 minutes, mostly the iNaturalist API). Later runs use the cached files. AI usage is logged in [`docs/ai_usage.md`](docs/ai_usage.md).
 
 ## Modeling Table
 All models use one shared county-year table: 8,790 rows (train 2015–2022: 5,309; test 2023–2025: 3,481), 36 columns.
