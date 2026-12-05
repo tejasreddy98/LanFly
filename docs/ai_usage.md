@@ -37,7 +37,6 @@ Written explanations/interpretations/reflections are done by hand.
 - **Baselines:** every model is compared with the training mean, effort-only OLS and persistence. On the test years, persistence has a lower MAE (0.214) than the best model, ElasticNet (B) (0.251), even though the best model's RMSE is lower (0.525 vs. 0.556). The table reports both.
 - **Charts** were checked visually against the printed tables (coefficient bars against the coefficient table, the CV alpha line against the chosen alpha).
 - **Run:** executed end to end in the `ds6021` conda environment (Python 3.12, scikit-learn 1.9.0) with no errors.
-- **Interpretation** cells are left as `_TODO_` for the team.
 
 ## Verification: 2026-11-03 iNaturalist vs. lydemapr (02b)
 - **Source checked:** Zenodo record 7976229 (v1.0.0, 2023). Column definitions taken from its `_Metadata` file. Inspected every source and collection method before filtering.
@@ -56,7 +55,6 @@ Written explanations/interpretations/reflections are done by hand.
 - **GBIF taxon key** 3190653 confirmed as *Ailanthus altissima* (exact, accepted) via `/species/match`.
 - **Caveats added after reviewing results:** geographic confounding with distance from PA, and shared reporting between lanternfly and Tree of Heaven campaigns inflating the GBIF correlation.
 - **Run:** both notebooks executed end to end in the project `.venv` (Python 3.14) with no errors.
-- **Interpretation** cells are left for the team.
 
 ## Verification: 2026-11-17 county features (02d)
 - **Sources checked before use:** every download URL was tested; the USDA plant hardiness zone file was unavailable (404) and was dropped, since it would largely duplicate winter temperature.
@@ -64,7 +62,7 @@ Written explanations/interpretations/reflections are done by hand.
 - **Spot checks:** Manhattan, Arlington and DC are code 1 (large metro) with interstates and rail; Berks County, PA is code 2 in the Ridge and Valley ecoregion.
 - **Geometry:** lengths and areas computed in CONUS Albers (EPSG:5070). Ecoregion boundaries simplified at 500 m before taking each county's largest-area ecoregion.
 - **Finding flagged in the notebook:** Level I ecoregion has only 2 testable groups in the invasion region, so Level III is the usable version.
-- **Run:** executed end to end in the project `.venv` with no errors. Interpretation cells left for the team.
+- **Run:** executed end to end in the project `.venv` with no errors.
 
 ## Verification: 2026-11-17 modeling table and negative binomial (04)
 - **Shared table reproduces notebook 03 exactly:** same filter steps and row counts (35,827 → 8,790; train 5,309, test 3,481), persistence baseline RMSE 0.556 / MAE 0.214, and Elastic Net (B) re-fitted with notebook 03's settings scores RMSE 0.525 / MAE 0.251, matching the reported values.
@@ -73,7 +71,7 @@ Written explanations/interpretations/reflections are done by hand.
 - **Scoring choice checked:** log1p of the NB predicted mean made the model look much worse than its training fit implied, because high α drags the mean up. The notebook scores the simulated expected log1p(count) instead (4,000 draws, fixed seed), which is the fair counterpart to models fitted on log1p(count). Both are explained in the notebook.
 - **Claims checked against data:** largest test-year count (1,723) verified before being quoted; zero shares and per-year errors computed directly.
 - **Result reported as is:** NB trails Elastic Net and persistence on every test year; the notebook diagnoses why (distribution shift, explosive extrapolation, collinear climate coefficients) rather than tuning until it looks better.
-- **Run:** executed end to end in the project `.venv` with no errors. Interpretation cells left for the team.
+- **Run:** executed end to end in the project `.venv` with no errors.
 
 ## Verification: 2026-11-20 Streamlit app (app/)
 - **Model reproduced:** `app/prepare_data.py` refits Elastic Net (B) with notebook 03's alphas, l1 ratios and expanding-window CV on the shared table; test scores (RMSE 0.5248, MAE 0.2513, R² 0.8345) match the experiment log exactly.
@@ -87,7 +85,7 @@ Written explanations/interpretations/reflections are done by hand.
 - **Bug found and fixed:** 115 counties enter the modeling sample only in the test years and initially got no cluster, so 196 test rows were silently treated as cluster 0. They are now assigned to the nearest fitted cluster from their own predictor values, and the notebook asserts every train and test row has a cluster.
 - **Choice of k made by a stated rule:** the highest silhouette for k ≥ 3 (k = 4, silhouette 0.248), shown next to the elbow plot.
 - **Reference reproduced:** Elastic Net (B) refitted in the notebook scores RMSE 0.5248, matching the experiment log, so the cluster run is compared on identical rows and settings.
-- **Run:** executed end to end in the project `.venv` with no errors. Interpretation cells left for the team.
+- **Run:** executed end to end in the project `.venv` with no errors.
 
 ## Prompts
 Prompts were given conversationally in Claude Code. Key requests:
