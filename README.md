@@ -103,7 +103,7 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 .venv/bin/jupyter lab notebooks/01_data_loading.ipynb
 ```
-Run the notebooks in order: `01_data_loading` (data); the EDA notebooks `02_eda` (observer effort), `02b_inat_vs_lydemapr` (field-survey check), `02c_host_plants`, `02d_county_features` and `02e_clustering` (k-means county types); then the models `03_regularized_regression`, `03_regularized_regression_michael` (two-part model) and `04_negative_binomial`. The first run downloads the data into `data/raw/` (about 10 minutes, mostly the iNaturalist API). Later runs use the cached files. AI usage is logged in [`docs/ai_usage.md`](docs/ai_usage.md).
+Run the notebooks in order: `01_data_loading` (data); the EDA notebooks `02_eda` (observer effort), `02b_inat_vs_lydemapr` (field-survey check), `02c_host_plants`, `02d_county_features` and `02e_clustering` (k-means county types); then the models `03_regularized_regression` (baselines, OLS, Ridge, Lasso, Elastic Net) and `03b_two_part_model` (two-part model, current best). The first run downloads the data into `data/raw/` (about 10 minutes, mostly the iNaturalist API). Later runs use the cached files. AI usage is logged in [`docs/ai_usage.md`](docs/ai_usage.md).
 
 ## Modeling Table
 All models use one shared county-year table: 8,790 rows (train 2015–2022: 5,309; test 2023–2025: 3,481), 36 columns.

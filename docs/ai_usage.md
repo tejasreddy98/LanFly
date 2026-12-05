@@ -16,6 +16,9 @@ Written explanations/interpretations/reflections are done by hand.
 | 2026-11-17 | Claude Code (Claude Opus 5.5) | Shared modeling table, experiment log, negative binomial model (notebook 04) | `src/modeling.py`, `notebooks/04_negative_binomial.ipynb`, `experiments/experiment_log.csv` | See below |
 | 2026-11-20 | Claude Code (Claude Opus 5.5) | Streamlit app skeleton (map explorer, county predictions, model comparison) and its data prep | `app/streamlit_app.py`, `app/prepare_data.py`, `app/data/`, `app/requirements.txt`, `requirements.txt` (added streamlit, plotly) | See below |
 | 2026-12-02 | Claude Code (Claude Opus 5.5) | Unsupervised learning: k-means county clusters; cluster labels tested as a feature (a PCA section was later removed because PCA was not covered in class) | `notebooks/02e_clustering.ipynb` (originally 05), `data/processed/county_clusters.csv`, `experiments/experiment_log.csv` (1 run) | See below |
+| 2026-12-05 | Claude Code (Claude Opus 5.5) | Logged notebook 03's Ridge, Lasso and Elastic Net runs (A and B) to the experiment log; marked superseded negative binomial rows | `notebooks/03_regularized_regression.ipynb` (new section 8), `experiments/experiment_log.csv` | See below |
+| 2026-12-05 | Claude Code (Claude Opus 5.5) | Removed duplicate models: Michael's two-part model moved to its own notebook on the shared table; his copy of notebook 03 (duplicate regression + superseded negative binomial) removed | `notebooks/03b_two_part_model.ipynb`, `notebooks/03_regularized_regression_michael.ipynb` (removed), `experiments/experiment_log.csv` | See below |
+| 2026-12-05 | Claude Code (Claude Opus 5.5) | Added plain OLS (A, B) and baseline logging to notebook 03; removed the negative binomial model (notebook 04) at the team's request; app updated to match (OLS and two-part model added, negative binomial removed) | `notebooks/03_regularized_regression.ipynb`, `notebooks/04_negative_binomial.ipynb` (removed), `app/prepare_data.py`, `app/streamlit_app.py`, `app/data/model_predictions.parquet`, `experiments/experiment_log.csv` | See below |
 
 ## Verification: 2026-10-27 data loading
 - **iNaturalist:** 98,859 rows vs. 98,856 from the API's `total_results` at the start (3 new sightings during the download); 0 duplicate IDs. The first attempt died silently at 23,800 rows, so the download was made resumable with retries.
@@ -87,6 +90,22 @@ Written explanations/interpretations/reflections are done by hand.
 - **Reference reproduced:** Elastic Net (B) refitted in the notebook scores RMSE 0.5248, matching the experiment log, so the cluster run is compared on identical rows and settings.
 - **Run:** executed end to end in the project `.venv` with no errors.
 
+## Verification: 2026-12-05 logging notebook 03 models
+- **Logged, not refitted differently:** a new section 8 in notebook 03 logs the models the notebook already fits, after re-running it end to end. Scores match the notebook's own comparison table, and Elastic Net (B) matches its earlier log row (RMSE 0.5248, MAE 0.2513, R² 0.8345).
+- **Notes recorded per run:** chosen penalty (alpha, l1 ratio); all three feature-set A models hit the smallest penalty on the grid, so they are flagged as effectively unregularized least squares.
+- **Old runs kept:** Michael's two negative binomial rows stay in the log, with a note that they are superseded by notebook 04 and not comparable (one did not converge; the other uses mean-based scoring).
+
+## Verification: 2026-12-05 two-part model moved to 03b
+- **Model code unchanged:** Michael's two-part section (logistic presence model + ridge on positive counts, combined as P × amount) was copied as written; only the data setup now uses `src/modeling.py` instead of a copy of notebook 03's table code.
+- **Reproduces exactly:** on the shared table it gives the same results as Michael's notebook: test RMSE 0.515, MAE 0.218, R² 0.840 (set B); presence AUC 0.930 and 0.858; identical odds ratios.
+- **Nothing lost:** the removed notebook's other content duplicated notebook 03 cell for cell, plus a negative binomial superseded by notebook 04. It remains in the git history, and its experiment-log rows are kept with notes.
+
+## Verification: 2026-12-05 OLS added, negative binomial removed
+- **OLS:** plain least squares (standardized predictors, no penalty) on feature sets A and B, fitted on the same rows and split as the regularized models. Set A matches the regularized A models (RMSE 1.229), consistent with their penalties falling to the grid minimum; set B scores RMSE 0.529 vs. 0.525 for Elastic Net.
+- **Baselines moved:** notebook 03 now logs the three baselines it already computed; their scores are identical to the rows notebook 04 had logged.
+- **Negative binomial removed:** notebook 04 deleted (kept in git history). Its experiment-log rows are kept with a "KEPT FOR THE RECORD" note, and the app's Model Evaluation page hides rows marked that way.
+- **App rebuilt and tested:** `app/prepare_data.py` now fits OLS (B) and the two-part model (B) as in notebooks 03 and 03b; the two-part test RMSE in the app data (0.5152) matches notebook 03b. All four pages load with no errors in Streamlit's headless test, with every model selected.
+
 ## Prompts
 Prompts were given conversationally in Claude Code. Key requests:
 1. "Given that description, what other questions need to be answered to define the project scope and objectives?"
@@ -102,3 +121,6 @@ Prompts were given conversationally in Claude Code. Key requests:
 11. "Let's work on the dashboard/application portion of the project" (framework chosen by the team: Streamlit, approved by the professor).
 12. "Where did we use unsupervised learning?" then "Pull first and start notebook 05" (k-means and PCA plan proposed by Claude and approved by the team), then "We didn't really cover PCA in class, so let's take that analysis out of the project."
 13. "Would the notebook fit better sequentially above the regularization and binomial models?" then "Rename it to 02e and update the references" (clustering moved into the EDA sequence).
+14. "Log the unlogged linear models. Let's keep old experiments to be thorough, but make a note."
+15. "Before we commit and push, let's address the duplicate models in the notebooks."
+16. "Yes, add OLS, and let's remove the negative binomial model."

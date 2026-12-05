@@ -42,15 +42,15 @@ coef = pd.DataFrame({"feature": feats, "coef_std": model[-1].coef_})
 coef.to_csv(OUT / "elasticnet_b_coefficients.csv", index=False)
 
 # 1b. Predictions from several models for the county page, all on the log1p scale.
-#     Settings mirror notebooks 03 (Ridge/Lasso/Elastic Net) and 04 (negative binomial).
-import statsmodels.api as sm  # noqa: E402
-from sklearn.linear_model import LassoCV, RidgeCV  # noqa: E402
+#     Settings mirror notebooks 03 (OLS/Ridge/Lasso/Elastic Net) and 03b (two-part model).
+from sklearn.linear_model import LassoCV, LinearRegression, LogisticRegressionCV, RidgeCV  # noqa: E402
 
 ALPHAS = np.logspace(-6, 3, 80)
 sk_models = {
     "Elastic Net (B)": (model, "B"),
     "Elastic Net (A)": (make_pipeline(StandardScaler(), ElasticNetCV(alphas=ALPHAS, l1_ratio=[.1, .5, .9],
                                                                      cv=cv, max_iter=50_000)), "A"),
+    "OLS (B)": (make_pipeline(StandardScaler(), LinearRegression()), "B"),
     "Ridge (B)": (make_pipeline(StandardScaler(), RidgeCV(alphas=ALPHAS, cv=cv)), "B"),
     "Lasso (B)": (make_pipeline(StandardScaler(), LassoCV(alphas=ALPHAS, cv=cv, max_iter=50_000)), "B"),
 }
@@ -61,27 +61,16 @@ for name, (mdl, fs) in sk_models.items():
         mdl.fit(train[f], train["y"])
     preds[name] = mdl.predict(df[f])
 
-
-def nb_elog1p(fs, draws=4000, seed=6021):
-    """NB2 fitted as in notebook 04; returns simulated E[log1p(Y)] for every row of df."""
-    f = m.FEATURE_SETS[fs]
-    sc = StandardScaler().fit(train[f])
-    Xtr, Xall = sm.add_constant(sc.transform(train[f])), sm.add_constant(sc.transform(df[f]))
-    ytr = train["slf_obs"].to_numpy()
-    pois = sm.GLM(ytr, Xtr, family=sm.families.Poisson()).fit()
-    nbm = sm.NegativeBinomial(ytr, Xtr, loglike_method="nb2")
-    res = nbm.fit(start_params=np.append(np.asarray(pois.params), 1.0), method="newton", maxiter=200, disp=0)
-    if not res.mle_retvals["converged"]:
-        res = nbm.fit(start_params=np.asarray(res.params), method="bfgs", maxiter=5000, disp=0)
-    p = np.asarray(res.params)
-    mu, size = np.exp(Xall @ p[:-1]), 1 / p[-1]
-    rng = np.random.default_rng(seed)
-    sims = rng.negative_binomial(size, (size / (size + mu))[:, None], size=(len(mu), draws))
-    return np.log1p(sims).mean(axis=1)
-
-
-for fs in ["B", "C"]:
-    preds[f"Negative binomial ({fs})"] = nb_elog1p(fs)
+# Two-part model (notebook 03b): P(any sightings) x ridge log1p(count | sightings).
+fB = m.FEATURE_SETS["B"]
+present = (train["slf_obs"] > 0).astype(int)
+clf = make_pipeline(StandardScaler(), LogisticRegressionCV(Cs=np.logspace(-4, 2, 20), cv=cv,
+                                                           scoring="neg_log_loss", max_iter=5000)).fit(train[fB], present)
+pos_tr = train[present == 1].reset_index(drop=True)
+pos_cv = [(np.flatnonzero(pos_tr["year"] < v), np.flatnonzero(pos_tr["year"] == v)) for v in range(2019, 2023)]
+pos_cv = [(a, b) for a, b in pos_cv if len(a) and len(b)]
+reg = make_pipeline(StandardScaler(), RidgeCV(alphas=ALPHAS, cv=pos_cv)).fit(pos_tr[fB], pos_tr["y"])
+preds["Two-part (B)"] = clf.predict_proba(df[fB])[:, 1] * np.clip(reg.predict(df[fB]), 0, None)
 
 long = []
 is_test = (df["split"] == "test").to_numpy()

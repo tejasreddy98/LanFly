@@ -30,6 +30,8 @@ def load():
     in_box = {feat["properties"]["fips"] for feat in geo["features"]}
     cy = cy[cy["fips"].isin(in_box)]
     log = pd.read_csv(LOG)
+    # Rows kept only for the record (removed or duplicated experiments) are not shown.
+    log = log[~log["notes"].fillna("").str.startswith("KEPT FOR THE RECORD")]
     coef = pd.read_csv(DATA / "elasticnet_b_coefficients.csv")
     hosts = pd.read_parquet(DATA / "county_hosts.parquet")
     preds = pd.read_parquet(DATA / "model_predictions.parquet")
@@ -185,7 +187,7 @@ elif page == "County-Level Predictions":
     model_rmse = preds.groupby("model")["test_rmse"].first().sort_values()
     chosen = st.multiselect(
         "Models (ordered by test RMSE)", list(model_rmse.index),
-        default=["Elastic Net (B)", "Persistence baseline", "Negative binomial (B)"],
+        default=["Two-part (B)", "Elastic Net (B)", "Persistence baseline"],
         format_func=lambda n: f"{n}  ·  RMSE {model_rmse[n]:.3f}")
     d = cy[cy["label"] == county].sort_values("year")
     fips = d["fips"].iloc[0]
@@ -217,8 +219,8 @@ elif page == "County-Level Predictions":
     st.dataframe(t.round(1), hide_index=True, width="stretch")
     st.caption("All models were fitted on 2015–2022; predictions for 2023–2025 are out-of-sample. Predictions "
                "are back-transformed from the log(1 + count) scale on which the models are scored; for the "
-               "negative binomial this is the simulated expected log(1 + count), not the predicted mean. The "
-               "persistence baseline predicts the previous year's count. Years without a prediction fall "
+               "two-part model this is the probability of any sightings times the predicted log(1 + count) "
+               "where sightings occur. The persistence baseline predicts the previous year's count. Years without a prediction fall "
                "outside the modeling sample (insufficient observer effort or incomplete climate records).")
 
 # ------------------------------------------------------------ Model comparison
