@@ -52,14 +52,15 @@ MAP_METRICS = {
     "Annual precipitation (in)": ("precip_annual", "linear"),
 }
 FEATURE_SETS = {
-    "A": "Feature set A: effort, climate, location, county categories",
+    "A": "Feature set A: effort, climate, location, county categories, Tree of Heaven",
     "B": "Feature set B: A + last year's sightings",
 }
 FS_DETAIL = {
-    "A": "25 predictors: observer effort, mean annual temperature, minimum winter temperature, mean summer "
+    "A": "26 predictors: observer effort, mean annual temperature, minimum winter temperature, mean summer "
          "maximum temperature, annual precipitation, latitude, longitude, plus 0/1 indicators for Census "
-         "division, EPA Level II ecoregion, rural–urban group, interstate access and rail access.",
-    "B": "26 predictors: everything in A plus the previous year's sighting count (log).",
+         "division, EPA Level II ecoregion, rural–urban group, interstate access and rail access, and the "
+         "Tree of Heaven (host plant) sighting rate from training years (log).",
+    "B": "27 predictors: everything in A plus the previous year's sighting count (log).",
 }
 
 st.sidebar.title("Spotted Lanternfly Population Model")

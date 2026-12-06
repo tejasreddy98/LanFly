@@ -157,3 +157,8 @@ Prompts were given conversationally in Claude Code. Key requests:
 20. "How many unique regions are in ecoregion_l3?" then "How would we merge them into other groups" then "Let's add ecoregion_l2" (EPA Level II grouping proposed by Claude, chosen by the team).
 21. "Can we rerun [02d] but make sure ecoregion_l2 is used instead of l1 or l3" then "Add rucc_group and has_rail to the model table."
 22. "Change A to add ecoregion_l2, census_division, rucc_group, has_interstate, and has_rail and B to have all of the new A's features as well as lag_log_count."
+
+## 2026-12-06: Tree of Heaven added to feature set A
+- **Change:** `log_toh_rate_train` (GBIF Tree of Heaven sightings per 10k iNaturalist observations, training years ≤2022 only) moved from feature set C into A, so A has 26 predictors and B 27. C keeps the FIA flags and road/rail density.
+- **Check before the change:** plain OLS on the saved model table, same split: A test RMSE 1.1543 → 1.1505 (R² 0.197 → 0.202); B + host features 0.5264 → 0.5250. Small gain; caveats from 02c apply (geographic confounding with distance from PA, shared reporters with lanternfly campaigns).
+- **Re-run:** notebooks 03, 03b and 02e, and `app/prepare_data.py` (run on the saved model table because the raw GBIF caches weren't available; same rows). Notebook 03 now merges `log_toh_rate_train` from the shared table along with the categorical columns. Results: A (OLS/Ridge/Lasso/Elastic Net) 1.1543 → 1.1505; two-part A 1.0713 → 1.0516; Elastic Net B 0.5244 → 0.5226; two-part B 0.5366 → 0.5365; B+clusters 0.5236 → 0.5224. The log from before the change is saved at `Claude outputs/experiment_log_before_toh_2026-12-06.csv`.
