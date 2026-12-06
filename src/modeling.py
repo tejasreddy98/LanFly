@@ -51,14 +51,16 @@ CATEGORICAL = DIV_COLS + ECO_L2_COLS + RUCC_COLS + ["has_interstate", "has_rail"
 
 FEATURE_SETS = {
     # A: effort, climate and location, plus the county categorical features
-    # (census division, Level II ecoregion, rural-urban group, interstate, rail).
-    "A": ["log_effort", "tavg_annual", "tmin_winter", "tmax_summer", "precip_annual", "lat", "lon"] + CATEGORICAL,
+    # (census division, Level II ecoregion, rural-urban group, interstate, rail)
+    # and the Tree of Heaven host-plant sighting rate (training years only, so no test leakage).
+    "A": ["log_effort", "tavg_annual", "tmin_winter", "tmax_summer", "precip_annual", "lat", "lon"]
+         + CATEGORICAL + ["log_toh_rate_train"],
 }
 FEATURE_SETS["B"] = FEATURE_SETS["A"] + ["lag_log_count"]
-# C (unused) adds host plants and road/rail density. is_metro is left out: it is an exact
-# combination of the rural-urban group columns already in A.
+# C (unused) adds the FIA host-plant flags and road/rail density (log_toh_rate_train is already
+# in A). is_metro is left out: it is an exact combination of the rural-urban group columns in A.
 FEATURE_SETS["C"] = FEATURE_SETS["B"] + [
-    "log_toh_rate_train", "fia_toh_present", "fia_missing", "rail_km_per_km2", "interstate_km_per_km2"]
+    "fia_toh_present", "fia_missing", "rail_km_per_km2", "interstate_km_per_km2"]
 
 def build_model_table(verbose=True):
     """Return the county-year modeling table (one row per county-year) and the filter steps."""
