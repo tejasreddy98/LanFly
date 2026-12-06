@@ -47,20 +47,26 @@ RUCC_BASELINE = RUCC_LABELS[0]                                    # baseline = 1
 DIV_COLS = ["div_" + _slug(d) for d in DIVISIONS]
 ECO_L2_COLS = ["eco2_" + _slug(e) for e in ECO_L2_LEVELS]
 RUCC_COLS = ["rucc_" + _slug(r) for r in RUCC_LABELS[1:]]
-CATEGORICAL = DIV_COLS + ECO_L2_COLS + RUCC_COLS + ["has_interstate", "has_rail"]
+CATEGORICAL = DIV_COLS + ECO_L2_COLS + RUCC_COLS
+# Transport density replaces the has_interstate / has_rail 0/1 flags (changed 2026-12-06). The raw
+# km-per-km^2 densities are extremely right-skewed (skew ~6.5), so they enter as log(1 + km per 100 km^2).
+# Host plants: GBIF Tree of Heaven sighting rate (training years only) plus the FIA presence flag.
+TRANSPORT = ["log_rail_density", "log_interstate_density"]
+HOST = ["log_toh_rate_train", "fia_toh_present"]
+COUNTY_STATIC = CATEGORICAL + TRANSPORT + HOST   # county-level columns merged onto county-years
 
 FEATURE_SETS = {
-    # A: effort, climate and location, plus the county categorical features
-    # (census division, Level II ecoregion, rural-urban group, interstate, rail)
-    # and the Tree of Heaven host-plant sighting rate (training years only, so no test leakage).
+    # A: effort, climate and location, plus the county categorical features (census division,
+    # Level II ecoregion, rural-urban group) as 0/1 columns, log rail and interstate density, and the
+    # Tree of Heaven host-plant features (GBIF sighting rate from training years only, so no test
+    # leakage; FIA presence flag).
     "A": ["log_effort", "tavg_annual", "tmin_winter", "tmax_summer", "precip_annual", "lat", "lon"]
-         + CATEGORICAL + ["log_toh_rate_train"],
+         + COUNTY_STATIC,
 }
 FEATURE_SETS["B"] = FEATURE_SETS["A"] + ["lag_log_count"]
-# C (unused) adds the FIA host-plant flags and road/rail density (log_toh_rate_train is already
-# in A). is_metro is left out: it is an exact combination of the rural-urban group columns in A.
-FEATURE_SETS["C"] = FEATURE_SETS["B"] + [
-    "fia_toh_present", "fia_missing", "rail_km_per_km2", "interstate_km_per_km2"]
+# C (unused) adds the FIA missing-data flag (densities and fia_toh_present moved into A on 2026-12-06).
+# is_metro is left out: it is an exact combination of the rural-urban group columns in A.
+FEATURE_SETS["C"] = FEATURE_SETS["B"] + ["fia_missing"]
 
 def build_model_table(verbose=True):
     """Return the county-year modeling table (one row per county-year) and the filter steps."""
@@ -137,7 +143,19 @@ def save_model_table():
 
 def load_model_table():
     """Read the saved modeling table (fast; no rebuild). Call save_model_table() first if missing."""
-    return pd.read_parquet(TABLE_PATH) if TABLE_PATH.exists() else save_model_table()
+    if not TABLE_PATH.exists():
+        return save_model_table()
+    df = pd.read_parquet(TABLE_PATH)
+    if "log_rail_density" not in df:      # tables saved before 2026-12-06
+        _add_log_densities(df)
+    return df
+
+
+def _add_log_densities(d):
+    """log(1 + km per 100 km^2) for rail and interstate density, which are heavily right-skewed."""
+    d["log_rail_density"] = np.log1p(100 * d["rail_km_per_km2"])
+    d["log_interstate_density"] = np.log1p(100 * d["interstate_km_per_km2"])
+    return d
 
 
 def _check_levels(df):
@@ -171,6 +189,7 @@ def _county_columns():
     out["toh_rate_train"] = out["toh_rate_train"].fillna(0)
     out["log_toh_rate_train"] = np.log1p(out["toh_rate_train"])  # rate is very right-skewed
     out["is_metro"] = (out["metro"] == "Metro").astype(int)
+    _add_log_densities(out)
     # Rural-urban codes grouped into 4 bands (same bands as notebook 02d).
     out["rucc_group"] = pd.cut(out["rucc_2023"].astype(float), RUCC_BINS, labels=RUCC_LABELS).astype(str)
     out["has_interstate"] = out["has_interstate"].astype(int)

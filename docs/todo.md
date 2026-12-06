@@ -24,14 +24,14 @@ Each item: question --> chart(s) --> decision/problem it helps solve. (We'll nee
 **Order:** 1–3 decide the response variable (first model due 10/30); 4–6 inform predictors; 7–8 shape cleaning and validation.
 
 
-## Modeling ToDos (`notebooks/03_regularized_regression.ipynb`, `03b_two_part_model.ipynb`)
+## Modeling ToDos (`notebooks/03_regularized_regression.ipynb`, `03c_two_part_model_v2.ipynb`)
 
 Preliminary Ridge / Lasso / Elastic Net on `log1p(slf_obs)` with log effort as a predictor; invasion region, county-years with ≥200 observations; train 2015–2022, test 2023–2025.
 
 - [ ] Team interpretation written _(moved out of the notebooks; see the shared Google Doc)_
 - [x] Decide whether feature set B's spread feature (last year's count) belongs in the final model _(yes: largest single improvement; README Decisions Made 6)_
 - [x] Feature set A chose no penalty (alpha at the bottom of the grid): discuss whether regularization is needed for these predictors, or only once more features are added _(plain OLS added: A identical, B 0.524 vs. 0.520 for Elastic Net)_
-- [x] Try a regularized Poisson / negative binomial model on `slf_obs` with log effort as a comparison; also a two-part model for the zeros (88% of county-years) _(negative binomial tried and removed; two-part model is the best, notebook 03b)_
+- [x] Try a regularized Poisson / negative binomial model on `slf_obs` with log effort as a comparison; also a two-part model for the zeros (88% of county-years) _(negative binomial tried and removed; two-part model now in notebook 03c as a two-stage model; 03b removed 2026-12-06)_
 - [x] Revisit the EDA 1b note: the log-log slope is about 0.53, so an effort *offset* (which fixes the slope at 1) isn't supported. Bears on the response-variable decision in EDA section 1. _(settled: effort is a predictor, not an offset)_
 - [ ] _Not pursued (future work)._ Add a spatial holdout (e.g., hold out states) alongside the temporal one
 

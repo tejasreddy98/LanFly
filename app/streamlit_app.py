@@ -1,4 +1,5 @@
-# AI-GENERATED (Claude Code, 2026-11-20). Verification steps are recorded in docs/ai_usage.md.
+# AI-GENERATED (Claude Code, 2026-11-20; updated 2026-12-06 for the new feature sets and the notebook 03 / 03c
+# models). Verification steps are recorded in docs/ai_usage.md.
 """LanFly dashboard: spotted lanternfly sightings, predictions and model comparison.
 
 Run locally from the repo root:
@@ -18,6 +19,8 @@ import streamlit as st
 APP = Path(__file__).resolve().parent
 DATA = APP / "data"
 LOG = APP.parent / "experiments" / "experiment_log.csv"
+# Results shown in the app come only from these notebooks.
+APP_NOTEBOOKS = ["03_regularized_regression", "03c_two_part_model_v2"]
 
 st.set_page_config(page_title="Spotted Lanternfly Population Model", layout="wide")
 
@@ -32,35 +35,40 @@ def load():
     cy = cy[cy["fips"].isin(in_box)]
     log = pd.read_csv(LOG)
     # Rows kept only for the record (removed or duplicated experiments) are not shown.
-    log = log[~log["notes"].fillna("").str.startswith("KEPT FOR THE RECORD")]
+    log = log[~log["notes"].fillna("").str.startswith("KEPT FOR THE RECORD") & log["notebook"].isin(APP_NOTEBOOKS)]
     coef = pd.read_csv(DATA / "elasticnet_coefficients.csv")
+    presence = pd.read_csv(DATA / "presence_metrics.csv")
     hosts = pd.read_parquet(DATA / "county_hosts.parquet")
     preds = pd.read_parquet(DATA / "model_predictions.parquet")
-    return cy, geo, log, coef, hosts, preds
+    return cy, geo, log, coef, hosts, preds, presence
 
 
-cy, geo, log, coef, hosts, preds = load()
+cy, geo, log, coef, hosts, preds, presence = load()
 
 MAP_METRICS = {
     "Reported sightings (count)": ("slf_obs", "log"),
     "Sightings per 10,000 observations (effort-adjusted rate)": ("slf_per_10k", "log"),
-    "Predicted sightings (two-part model)": ("pred_count", "log"),
+    "Predicted sightings (two-stage model)": ("pred_count", "log"),
+    "Probability of any sightings (two-stage model, part 1)": ("p_present", "prob"),
     "Prediction residual, log(1 + count) scale (predicted − observed)": ("resid", "diverging"),
     "Observer effort (total iNaturalist observations)": ("all_obs", "log"),
     "Mean annual temperature (°F)": ("tavg_annual", "linear"),
     "Minimum winter temperature (°F)": ("tmin_winter", "linear"),
     "Annual precipitation (in)": ("precip_annual", "linear"),
+    "Rail density (km per 100 km²)": ("rail_per_100km2", "linear"),
+    "Interstate density (km per 100 km²)": ("interstate_per_100km2", "linear"),
 }
 FEATURE_SETS = {
-    "A": "Feature set A: effort, climate, location, county categories, Tree of Heaven",
+    "A": "Feature set A: effort, climate, location, county categories, rail & interstate density, Tree of Heaven",
     "B": "Feature set B: A + last year's sightings",
 }
 FS_DETAIL = {
-    "A": "26 predictors: observer effort, mean annual temperature, minimum winter temperature, mean summer "
-         "maximum temperature, annual precipitation, latitude, longitude, plus 0/1 indicators for Census "
-         "division, EPA Level II ecoregion, rural–urban group, interstate access and rail access, and the "
-         "Tree of Heaven (host plant) sighting rate from training years (log).",
-    "B": "27 predictors: everything in A plus the previous year's sighting count (log).",
+    "A": "27 predictors: observer effort, mean annual temperature, minimum winter temperature, mean summer "
+         "maximum temperature, annual precipitation, latitude, longitude, 0/1 indicators for Census "
+         "division, EPA Level II ecoregion and rural–urban group, rail and interstate density (log), the "
+         "Tree of Heaven (host plant) sighting rate from training years (log) and whether the FIA forest "
+         "inventory recorded Tree of Heaven in the county.",
+    "B": "28 predictors: everything in A plus the previous year's sighting count (log).",
 }
 
 st.sidebar.title("Spotted Lanternfly Population Model")
@@ -69,12 +77,14 @@ st.sidebar.divider()
 FS = st.sidebar.radio("Feature set", list(FEATURE_SETS), format_func=FEATURE_SETS.get, index=0,
                       help="Switches every prediction, map and table in the app between the two predictor sets.")
 st.sidebar.caption(FS_DETAIL[FS])
-MAP_MODEL = f"Two-part ({FS})"   # best model within each feature set; used for the maps
+MAP_MODEL = f"Two-stage ({FS})"   # notebook 03c two-stage model; used for the maps
 
 # Attach the selected feature set's map-model predictions to the county-year table.
-_mp = preds.loc[preds["model"] == MAP_MODEL, ["fips", "year", "pred_log", "pred_count"]]
+_mp = preds.loc[preds["model"] == MAP_MODEL, ["fips", "year", "pred_log", "pred_count", "p_present"]]
 cy = cy.merge(_mp, on=["fips", "year"], how="left")
 cy["resid"] = cy["pred_log"] - cy["y"]
+cy["rail_per_100km2"] = 100 * cy["rail_km_per_km2"]
+cy["interstate_per_100km2"] = 100 * cy["interstate_km_per_km2"]
 
 
 def fs_banner():
@@ -97,6 +107,10 @@ def county_map(d, value, scale, hover, height=560, vmax=None, title=None):
         hi = vmax if vmax is not None else max(1, d["_v"].quantile(.995))
         args = dict(color_continuous_scale="YlOrRd", range_color=(0, hi))
         cbar = dict(tickvals=LOG_TICKS, ticktext=TICK_TEXT, title="")
+    elif scale == "prob":
+        d["_v"] = d[value]
+        args = dict(color_continuous_scale="YlOrRd", range_color=(0, 1))
+        cbar = dict(title="", tickformat=".0%")
     elif scale == "diverging":
         d["_v"] = d[value]
         args = dict(color_continuous_scale="RdBu_r", range_color=(-2, 2))
@@ -131,7 +145,7 @@ if page == "Spatial Distribution":
         metric = c2.selectbox("Variable", list(MAP_METRICS))
         col, scale = MAP_METRICS[metric]
         d = cy[cy["year"] == year]
-        if col in ("pred_count", "resid") and d[col].isna().all():
+        if col in ("pred_count", "resid", "p_present") and d[col].isna().all():
             st.info("Predictions are available only for county-years included in the modeling sample "
                     "(2015–2025, with sufficient observer effort and complete climate records).")
         fig = county_map(d, col, scale, HOVER, height=620)
@@ -153,7 +167,7 @@ if page == "Spatial Distribution":
         m1.plotly_chart(county_map(d, "slf_obs", "log", HOVER, height=430, vmax=vmax, title="Observed"),
                         width="stretch")
         m2.plotly_chart(county_map(d, "pred_count", "log", HOVER, height=430, vmax=vmax,
-                                   title=f"Predicted (two-part model, feature set {FS})"), width="stretch")
+                                   title=f"Predicted (two-stage model, feature set {FS})"), width="stretch")
 
         s1, s2 = st.columns([3, 2])
         lim = np.log10(max(d["slf_obs"].max(), d["pred_count"].max()) + 1) + .1
@@ -209,15 +223,19 @@ elif page == "County-Level Predictions":
     st.title("Observed and Predicted Sightings by County")
     fs_banner()
     modeled = cy.dropna(subset=["pred_log"])
-    totals = modeled.groupby("label")["slf_obs"].sum()
-    options = sorted(totals.index)
+    # Counties ranked by lanternfly sightings per 10,000 iNaturalist observations, pooled over the modeled
+    # years (10,000 x total sightings / total observations), highest first; the default is the top county.
+    sums = modeled.groupby("label")[["slf_obs", "all_obs"]].sum()
+    rate = (1e4 * sums["slf_obs"] / sums["all_obs"]).sort_values(ascending=False)
+    options = list(rate.index)
     c1, _ = st.columns([1, 2])
-    county = c1.selectbox("County", options, index=options.index(totals.idxmax()))
+    county = c1.selectbox("County (ranked by sightings per 10,000 observations)", options, index=0,
+                          format_func=lambda c: f"{c}  ·  {rate[c]:,.1f} per 10k observations")
     in_fs = preds[preds["feature_set"].isin([FS, "-"])]
     model_rmse = in_fs.groupby("model")["test_rmse"].first().sort_values()
     chosen = st.multiselect(
         f"Models (feature set {FS}, ordered by test RMSE)", list(model_rmse.index),
-        default=[f"Two-part ({FS})", f"Elastic Net ({FS})", "Persistence baseline"],
+        default=[f"Two-stage ({FS})", f"Elastic Net ({FS})", "Persistence baseline"],
         format_func=lambda n: f"{n}  ·  RMSE {model_rmse[n]:.3f}", key=f"models_{FS}")
     d = cy[cy["label"] == county].sort_values("year")
     fips = d["fips"].iloc[0]
@@ -248,9 +266,11 @@ elif page == "County-Level Predictions":
                           "tmin_winter": "Min. winter temp. (°F)", "precip_annual": "Precip. (in)"})
     st.dataframe(t.round(1), hide_index=True, width="stretch")
     st.caption("All models were fitted on 2015–2022; predictions for 2023–2025 are out-of-sample. Predictions "
-               "are back-transformed from the log(1 + count) scale on which the models are scored; for the "
-               "two-part model this is the probability of any sightings times the predicted log(1 + count) "
-               "where sightings occur. The persistence baseline predicts the previous year's count. Years without a prediction fall "
+               "are back-transformed from the log(1 + count) scale on which the models are scored. The "
+               "two-stage model first classifies whether a county will have any sightings (logistic regression "
+               "with a cut-off tuned on 2019–2022) and predicts 0 if not; otherwise it predicts the count from "
+               "a ridge regression fitted on county-years with sightings. The persistence baseline predicts "
+               "the previous year's count. Years without a prediction fall "
                "outside the modeling sample (insufficient observer effort or incomplete climate records).")
 
 # ------------------------------------------------------------ Model comparison
@@ -260,7 +280,7 @@ elif page == "Model Evaluation":
              "using identical observations. Error metrics are computed on the log(1 + count) scale; "
              "lower RMSE and MAE indicate better predictive accuracy.")
     log["run"] = log["model"] + log["feature_set"].map(lambda f: "" if f == "-" else f" ({f})")
-    log["family"] = log["model"].replace({"ElasticNet": "Elastic Net", "Two-part (logistic + ridge)": "Two-part"})
+    log["family"] = log["model"].replace({"ElasticNet": "Elastic Net", "Two-stage (logistic + ridge)": "Two-stage"})
 
     st.subheader("Feature set A vs. B")
     both = log[log["feature_set"].isin(["A", "B"])]
@@ -284,6 +304,23 @@ elif page == "Model Evaluation":
     st.caption("Each model family is fitted once per feature set on the same rows. The only difference between "
                "A and B is whether the previous year's sighting count is a predictor.")
 
+    st.subheader("Will a county have any sightings? (two-stage model, part 1)")
+    pm = presence[presence["feature_set"].isin([FS, "-"])].copy()
+    pm["Model"] = pm["model"] + pm["cutoff"].map(lambda c: "" if pd.isna(c) else f" · cut-off {c:.2f}")
+    k = st.columns(4)
+    two = pm[pm["feature_set"] == FS].iloc[0]
+    per = pm[pm["feature_set"] == "-"].iloc[0]
+    for col_, met in zip(k, ["F1", "recall", "precision", "AUC"]):
+        col_.metric(f"{met} (feature set {FS})", f"{two[met]:.3f}", f"{two[met] - per[met]:+.3f} vs. persistence")
+    st.dataframe(pm[["Model", "AUC", "accuracy", "precision", "recall", "F1"]].rename(columns={
+                     "accuracy": "Accuracy", "precision": "Precision", "recall": "Recall"}).round(3),
+                 hide_index=True, width="stretch")
+    st.caption("Test years 2023–2025. A county is predicted to have sightings when its logistic probability "
+               "exceeds the cut-off, chosen to maximize F1 on validation years 2019–2022 (only 6% of training "
+               "county-years have sightings, so the usual 0.5 cut-off would rarely predict any). Recall is the "
+               "share of counties with sightings that were flagged; precision is the share of flagged counties "
+               "that had sightings. The persistence rule flags every county that had sightings the year before.")
+
     st.subheader(f"All runs, feature set {FS}")
     fs_banner()
     shown = log[log["feature_set"].isin([FS, "-"]) | log["feature_set"].str.startswith(FS + "+")]
@@ -303,7 +340,9 @@ elif page == "Model Evaluation":
              "tmin_winter": "Minimum winter temperature", "tmax_summer": "Mean summer maximum temperature",
              "precip_annual": "Annual precipitation", "lat": "Latitude", "lon": "Longitude",
              "lag_log_count": "Previous-year sightings (log)",
-             "has_interstate": "Has an interstate", "has_rail": "Has a rail line"}
+             "log_rail_density": "Rail density (log)", "log_interstate_density": "Interstate density (log)",
+             "log_toh_rate_train": "Tree of Heaven sighting rate (log)",
+             "fia_toh_present": "Tree of Heaven recorded by FIA"}
     for col in coef["feature"].unique():   # 0/1 category columns, e.g. eco2_mixed_wood_plains
         for prefix, label in [("div_", "Census division"), ("eco2_", "Ecoregion"), ("rucc_", "Rural–urban")]:
             if col.startswith(prefix):

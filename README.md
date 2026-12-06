@@ -87,8 +87,8 @@ Data was downloaded October–November 2026; re-downloading adds newer records, 
 
 ### Methodology
 - **Validation:** temporal holdout with baselines (training mean, effort only, persistence).
-- **Models:** OLS, Ridge, Lasso, Elastic Net (notebook 03) and a two-part logistic + ridge model (03b, best).
-- **Unsupervised learning:** k-means county clusters (02e), also tested as a model feature.
+- **Models:** OLS and Elastic Net (notebook 03; Elastic Net B has the best log-scale test RMSE) and a two-stage model (03c): logistic regression for whether a county has any sightings, with a cut-off tuned on validation years, then ridge regression for how many.
+- **Unsupervised learning:** k-means county clusters (02e) on climate, Tree of Heaven and log rail/interstate density, with a table of which features separate the clusters.
 - **Tracking:** every run in [`experiments/experiment_log.csv`](experiments/experiment_log.csv), same rows and metrics.
 
 ### Timeline
@@ -115,10 +115,10 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 .venv/bin/jupyter lab notebooks/01_data_loading.ipynb
 ```
-Run the notebooks in order: `01_data_loading` (data); the EDA notebooks `02_eda` (observer effort), `02b_inat_vs_lydemapr` (field-survey check), `02c_host_plants`, `02d_county_features` and `02e_clustering` (k-means county types); then the models `03_regularized_regression` (baselines, OLS, Ridge, Lasso, Elastic Net) and `03b_two_part_model` (two-part model, current best). The first run downloads the data into `data/raw/` (about 10 minutes, mostly the iNaturalist API). Later runs use the cached files. AI usage is logged in [`docs/ai_usage.md`](docs/ai_usage.md).
+Run the notebooks in order: `01_data_loading` (data); the EDA notebooks `02_eda` (observer effort), `02b_inat_vs_lydemapr` (field-survey check), `02c_host_plants`, `02d_county_features` and `02e_clustering` (k-means county types); then the models `03_regularized_regression` (baselines, OLS, Elastic Net) and `03c_two_part_model_v2` (two-stage model: will a county have sightings, and how many). The first run downloads the data into `data/raw/` (about 10 minutes, mostly the iNaturalist API). Later runs use the cached files. AI usage is logged in [`docs/ai_usage.md`](docs/ai_usage.md).
 
 ## Modeling Table
-All models use one shared county-year table: 8,773 rows (train 2015–2022: 5,305; test 2023–2025: 3,468), 36 columns.
+All models use one shared county-year table: 8,773 rows (train 2015–2022: 5,305; test 2023–2025: 3,468), 51 columns.
 - **Saved copy:** [`data/processed/model_table.csv`](data/processed/model_table.csv) (also `.parquet`), with the row count after each filter in `model_table_filter_steps.csv`.
 - **Source of truth:** `build_model_table()` in [`src/modeling.py`](src/modeling.py), which shows every merge, filter and feature definition. Feature sets A and B are listed in `FEATURE_SETS` (C is defined but unused).
 - **Use in a notebook:** `df = m.load_model_table()`, then `train, test = m.split(df)`. Log results with `m.log_experiment(...)`.
