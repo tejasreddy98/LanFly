@@ -21,6 +21,7 @@ Written explanations/interpretations/reflections are done by hand.
 | 2026-12-05 | Claude Code (Claude Opus 5.5) | Added plain OLS (A, B) and baseline logging to notebook 03; removed the negative binomial model (notebook 04) at the team's request; app updated to match (OLS and two-part model added, negative binomial removed) | `notebooks/03_regularized_regression.ipynb`, `notebooks/04_negative_binomial.ipynb` (removed), `app/prepare_data.py`, `app/streamlit_app.py`, `app/data/model_predictions.parquet`, `experiments/experiment_log.csv` | See below |
 | 2026-12-05 | Claude Code (Claude Opus 5.5) | Fixed duplicate county-years (GADM areas merged into one FIPS were not summed); rebuilt processed data, modeling table and all model results. Dashboard feature-set switch (A/B) with an A-vs-B comparison chart | `src/data_sources.py`, notebooks 02–03b (re-run), `data/processed/`, `experiments/experiment_log.csv`, `app/prepare_data.py`, `app/streamlit_app.py`, `app/data/` | See below |
 | 2026-12-06 | Claude Code (Claude Opus 5.5) | Added EPA Level II ecoregion (`ecoregion_l2`) to the county features and modeling table, to group the small Level III regions | `src/data_sources.py`, `src/modeling.py`, `data/processed/county_features.parquet`, `data/processed/model_table.*` | See below |
+| 2026-12-06 | Claude Code (Claude Opus 5.5) | Added `rucc_group` (rural-urban codes in 4 bands) and `has_rail` (0/1) to the modeling table; notebook 02d re-run with `ecoregion_l2` in place of Level I/III | `src/modeling.py`, `data/processed/model_table.*`, `notebooks/02d_county_features.ipynb` | See below |
 
 ## Verification: 2026-10-27 data loading
 - **iNaturalist:** 98,859 rows vs. 98,856 from the API's `total_results` at the start (3 new sightings during the download); 0 duplicate IDs. The first attempt died silently at 23,800 rows, so the download was made resumable with retries.
@@ -119,6 +120,11 @@ Written explanations/interpretations/reflections are done by hand.
 - **Data files updated without a full rebuild:** `ecoregion_l2` was joined by FIPS into the saved `county_features.parquet` and modeling table (placed after `ecoregion_l3`, where `build_model_table()` puts it). All other columns and the 8,773 rows were checked to be identical to before. No model results change, because no feature set uses ecoregions yet.
 - **Result:** 34 Level III regions in the modeling table group into 8 Level II regions. The smallest, Temperate Prairies, still has only 49 rows (22 in training).
 
+## Verification: 2026-12-06 rucc_group, has_rail and notebook 02d
+- **Same definitions as notebook 02d:** `rucc_group` uses the notebook's bands (1, 2–3, 4–6, 7–9), now stored as `RUCC_BINS`/`RUCC_LABELS` in `src/modeling.py`; every row's group was checked against its `rucc_2023`. `has_rail` is the county-features flag stored as 0/1, like `has_interstate`.
+- **Data files updated without a full rebuild:** both columns were joined by FIPS into the saved modeling table, in the positions `build_model_table()` gives them. All other columns and the 8,773 rows were checked to be identical. No feature set uses them yet, so no model results change.
+- **Notebook 02d:** re-run with `ecoregion_l2` in the feature summary and Kruskal-Wallis test (6 groups, H = 19.15, p = 0.002; Level I had 2 groups, p = 0.49). All other outputs are unchanged.
+
 ## Prompts
 Prompts were given conversationally in Claude Code. Key requests:
 1. "Given that description, what other questions need to be answered to define the project scope and objectives?"
@@ -141,3 +147,4 @@ Prompts were given conversationally in Claude Code. Key requests:
 18. "In the dashboard, let's add a way to toggle between each feature set ... in a clear and obvious comparison" (feature set A is the presentation default).
 19. "How much impact is this bug having?" then "Yes, fix it at the source, then commit and push."
 20. "How many unique regions are in ecoregion_l3?" then "How would we merge them into other groups" then "Let's add ecoregion_l2" (EPA Level II grouping proposed by Claude, chosen by the team).
+21. "Can we rerun [02d] but make sure ecoregion_l2 is used instead of l1 or l3" then "Add rucc_group and has_rail to the model table."

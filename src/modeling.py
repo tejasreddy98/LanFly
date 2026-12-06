@@ -27,6 +27,8 @@ TEST_YEARS = [2023, 2024, 2025]
 REGION = dict(lon=(-92, -66), lat=(33, 46))
 MIN_OBS = 200
 CLIMATE = ["tavg_annual", "tmin_winter", "tmax_summer", "precip_annual"]
+RUCC_BINS = [0, 1, 3, 6, 9]
+RUCC_LABELS = ["1 large metro", "2–3 smaller metro", "4–6 nonmetro urban", "7–9 rural"]
 
 FEATURE_SETS = {
     # A and B are notebook 03's feature sets.
@@ -121,7 +123,7 @@ def load_model_table():
 
 def _county_columns():
     """Static per-county predictors: host plants and county features."""
-    feat = ds.load_county_features()[["fips", "metro", "census_division", "has_interstate",
+    feat = ds.load_county_features()[["fips", "metro", "census_division", "has_interstate", "has_rail",
                                       "rail_km_per_km2", "interstate_km_per_km2", "rucc_2023",
                                       "ecoregion_l3", "ecoregion_l2", "pop_density_km2"]]
     fia = pd.read_parquet(ds.PROCESSED / "county_hosts.parquet")[["fips", "tree_of_heaven_trees"]]
@@ -140,7 +142,10 @@ def _county_columns():
     out["toh_rate_train"] = out["toh_rate_train"].fillna(0)
     out["log_toh_rate_train"] = np.log1p(out["toh_rate_train"])  # rate is very right-skewed
     out["is_metro"] = (out["metro"] == "Metro").astype(int)
+    # Rural-urban codes grouped into 4 bands (same bands as notebook 02d).
+    out["rucc_group"] = pd.cut(out["rucc_2023"].astype(float), RUCC_BINS, labels=RUCC_LABELS).astype(str)
     out["has_interstate"] = out["has_interstate"].astype(int)
+    out["has_rail"] = out["has_rail"].astype(int)
     for div in ["Middle Atlantic", "New England", "East North Central", "East South Central",
                 "West North Central", "West South Central"]:
         out["div_" + div.lower().replace(" ", "_")] = (out["census_division"] == div).astype(int)
