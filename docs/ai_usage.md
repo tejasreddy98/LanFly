@@ -22,6 +22,7 @@ Written explanations/interpretations/reflections are done by hand.
 | 2026-12-05 | Claude Code (Claude Opus 5.5) | Fixed duplicate county-years (GADM areas merged into one FIPS were not summed); rebuilt processed data, modeling table and all model results. Dashboard feature-set switch (A/B) with an A-vs-B comparison chart | `src/data_sources.py`, notebooks 02–03b (re-run), `data/processed/`, `experiments/experiment_log.csv`, `app/prepare_data.py`, `app/streamlit_app.py`, `app/data/` | See below |
 | 2026-12-06 | Claude Code (Claude Opus 5.5) | Added EPA Level II ecoregion (`ecoregion_l2`) to the county features and modeling table, to group the small Level III regions | `src/data_sources.py`, `src/modeling.py`, `data/processed/county_features.parquet`, `data/processed/model_table.*` | See below |
 | 2026-12-06 | Claude Code (Claude Opus 5.5) | Added `rucc_group` (rural-urban codes in 4 bands) and `has_rail` (0/1) to the modeling table; notebook 02d re-run with `ecoregion_l2` in place of Level I/III | `src/modeling.py`, `data/processed/model_table.*`, `notebooks/02d_county_features.ipynb` | See below |
+| 2026-12-06 | Claude Code (Claude Opus 5.5) | Redefined feature sets A and B to include the county categorical features (census division, Level II ecoregion, rural-urban group, interstate, rail) as 0/1 columns; re-ran notebooks 03, 03b, 02e and rebuilt the app's model data | `src/modeling.py`, `data/processed/model_table.*`, `notebooks/03_regularized_regression.ipynb`, `notebooks/03b_two_part_model.ipynb`, `notebooks/02e_clustering.ipynb`, `experiments/experiment_log.csv`, `app/streamlit_app.py`, `app/data/model_predictions.parquet`, `app/data/elasticnet_coefficients.csv` | See below |
 
 ## Verification: 2026-10-27 data loading
 - **iNaturalist:** 98,859 rows vs. 98,856 from the API's `total_results` at the start (3 new sightings during the download); 0 duplicate IDs. The first attempt died silently at 23,800 rows, so the download was made resumable with retries.
@@ -125,6 +126,13 @@ Written explanations/interpretations/reflections are done by hand.
 - **Data files updated without a full rebuild:** both columns were joined by FIPS into the saved modeling table, in the positions `build_model_table()` gives them. All other columns and the 8,773 rows were checked to be identical. No feature set uses them yet, so no model results change.
 - **Notebook 02d:** re-run with `ecoregion_l2` in the feature summary and Kruskal-Wallis test (6 groups, H = 19.15, p = 0.002; Level I had 2 groups, p = 0.49). All other outputs are unchanged.
 
+## Verification: 2026-12-06 feature sets A and B redefined
+- **New definitions (`FEATURE_SETS` in `src/modeling.py`):** A = the original 7 predictors (effort, 4 climate, latitude, longitude) + 18 categorical 0/1 columns: 6 census divisions (baseline South Atlantic), 7 Level II ecoregions (baseline Southeastern USA Plains, the largest), 3 rural-urban groups (baseline 1 large metro), `has_interstate`, `has_rail`. B = A + `lag_log_count`. C (unused) dropped `is_metro`, which is an exact combination of the rural-urban columns. `build_model_table()` now checks that every category level is either a 0/1 column or the baseline.
+- **Table:** the 10 new 0/1 columns were added to the saved modeling table by FIPS (8,773 rows, other columns identical); each row has at most one 1 per group. Notebook 03 now takes A and B from `src/modeling.py` instead of defining them itself, and joins the categorical columns from the shared table; its rows are unchanged.
+- **Results (test RMSE, old → new):** Elastic Net A 1.225 → 1.154; two-part A 1.201 → 1.071; Elastic Net B 0.520 → 0.524; two-part B 0.509 → 0.537; Elastic Net B + clusters 0.517 → 0.524. The categorical features help A but not B, where last year's count already carries most of the signal. Persistence (0.551) is unchanged and still beaten by every B model.
+- **Old runs kept:** the previous A/B rows of notebooks 03, 03b and 02e stay in the experiment log with feature set `A (v1)`, `B (v1)` or `B+clusters (v1)` and a "KEPT FOR THE RECORD" note, so the app hides them.
+- **App:** `app/prepare_data.py` was run on the saved modeling table (a full rebuild needs raw GBIF downloads not available in this session); its 11 test RMSEs match the experiment log exactly. Every page was loaded under both feature sets with Streamlit's headless test, with no errors. Clusters (`county_clusters.csv`) are unchanged.
+
 ## Prompts
 Prompts were given conversationally in Claude Code. Key requests:
 1. "Given that description, what other questions need to be answered to define the project scope and objectives?"
@@ -148,3 +156,4 @@ Prompts were given conversationally in Claude Code. Key requests:
 19. "How much impact is this bug having?" then "Yes, fix it at the source, then commit and push."
 20. "How many unique regions are in ecoregion_l3?" then "How would we merge them into other groups" then "Let's add ecoregion_l2" (EPA Level II grouping proposed by Claude, chosen by the team).
 21. "Can we rerun [02d] but make sure ecoregion_l2 is used instead of l1 or l3" then "Add rucc_group and has_rail to the model table."
+22. "Change A to add ecoregion_l2, census_division, rucc_group, has_interstate, and has_rail and B to have all of the new A's features as well as lag_log_count."

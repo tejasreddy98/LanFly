@@ -30,19 +30,35 @@ CLIMATE = ["tavg_annual", "tmin_winter", "tmax_summer", "precip_annual"]
 RUCC_BINS = [0, 1, 3, 6, 9]
 RUCC_LABELS = ["1 large metro", "2–3 smaller metro", "4–6 nonmetro urban", "7–9 rural"]
 
+def _slug(text):
+    """Column-name form of a category label, e.g. "2–3 smaller metro" -> "2_3_smaller_metro"."""
+    return "_".join("".join(ch if ch.isalnum() else " " for ch in text.lower()).split())
+
+
+# Categorical county features as 0/1 columns, one per level except a left-out baseline level.
+DIVISIONS = ["Middle Atlantic", "New England", "East North Central", "East South Central",
+             "West North Central", "West South Central"]          # baseline = South Atlantic
+DIVISION_BASELINE = "South Atlantic"
+ECO_L2_LEVELS = ["OZARK/OUACHITA-APPALACHIAN FORESTS", "MIXED WOOD PLAINS", "CENTRAL USA PLAINS",
+                 "MISSISSIPPI ALLUVIAL AND SOUTHEAST USA COASTAL PLAINS", "ATLANTIC HIGHLANDS",
+                 "MIXED WOOD SHIELD", "TEMPERATE PRAIRIES"]       # baseline = largest region
+ECO_L2_BASELINE = "SOUTHEASTERN USA PLAINS"
+RUCC_BASELINE = RUCC_LABELS[0]                                    # baseline = 1 large metro
+DIV_COLS = ["div_" + _slug(d) for d in DIVISIONS]
+ECO_L2_COLS = ["eco2_" + _slug(e) for e in ECO_L2_LEVELS]
+RUCC_COLS = ["rucc_" + _slug(r) for r in RUCC_LABELS[1:]]
+CATEGORICAL = DIV_COLS + ECO_L2_COLS + RUCC_COLS + ["has_interstate", "has_rail"]
+
 FEATURE_SETS = {
-    # A and B are notebook 03's feature sets.
-    "A": ["log_effort", "tavg_annual", "tmin_winter", "tmax_summer", "precip_annual", "lat", "lon"],
+    # A: effort, climate and location, plus the county categorical features
+    # (census division, Level II ecoregion, rural-urban group, interstate, rail).
+    "A": ["log_effort", "tavg_annual", "tmin_winter", "tmax_summer", "precip_annual", "lat", "lon"] + CATEGORICAL,
 }
 FEATURE_SETS["B"] = FEATURE_SETS["A"] + ["lag_log_count"]
-# C adds host plants and county features (numeric + categorical as 0/1 columns).
+# C (unused) adds host plants and road/rail density. is_metro is left out: it is an exact
+# combination of the rural-urban group columns already in A.
 FEATURE_SETS["C"] = FEATURE_SETS["B"] + [
-    "log_toh_rate_train", "fia_toh_present", "fia_missing",
-    "rail_km_per_km2", "interstate_km_per_km2", "is_metro", "has_interstate",
-] + ["div_" + d.lower().replace(" ", "_") for d in [
-    "Middle Atlantic", "New England", "East North Central", "East South Central",
-    "West North Central", "West South Central"]]  # baseline (left out) = South Atlantic
-
+    "log_toh_rate_train", "fia_toh_present", "fia_missing", "rail_km_per_km2", "interstate_km_per_km2"]
 
 def build_model_table(verbose=True):
     """Return the county-year modeling table (one row per county-year) and the filter steps."""
@@ -90,6 +106,7 @@ def build_model_table(verbose=True):
     steps.append(("in train + test years (2015-2025)", len(df)))
 
     df = df.merge(_county_columns(), on="fips", how="left")
+    _check_levels(df)
     df["split"] = np.where(df["year"].isin(TRAIN_YEARS), "train", "test")
     df = df.sort_values(["year", "fips"]).reset_index(drop=True)
 
@@ -121,6 +138,16 @@ def load_model_table():
     return pd.read_parquet(TABLE_PATH) if TABLE_PATH.exists() else save_model_table()
 
 
+def _check_levels(df):
+    """Every categorical level in the table must be a 0/1 column or the baseline, never dropped silently."""
+    for col, levels, base in [("census_division", DIVISIONS, DIVISION_BASELINE),
+                              ("ecoregion_l2", ECO_L2_LEVELS, ECO_L2_BASELINE),
+                              ("rucc_group", RUCC_LABELS[1:], RUCC_BASELINE)]:
+        extra = set(df[col].dropna()) - set(levels) - {base}
+        assert not extra, f"{col} has levels with no 0/1 column: {sorted(extra)}"
+        assert df[col].notna().all(), f"{col} has missing values"
+
+
 def _county_columns():
     """Static per-county predictors: host plants and county features."""
     feat = ds.load_county_features()[["fips", "metro", "census_division", "has_interstate", "has_rail",
@@ -146,9 +173,12 @@ def _county_columns():
     out["rucc_group"] = pd.cut(out["rucc_2023"].astype(float), RUCC_BINS, labels=RUCC_LABELS).astype(str)
     out["has_interstate"] = out["has_interstate"].astype(int)
     out["has_rail"] = out["has_rail"].astype(int)
-    for div in ["Middle Atlantic", "New England", "East North Central", "East South Central",
-                "West North Central", "West South Central"]:
-        out["div_" + div.lower().replace(" ", "_")] = (out["census_division"] == div).astype(int)
+    for col, level in zip(DIV_COLS, DIVISIONS):
+        out[col] = (out["census_division"] == level).astype(int)
+    for col, level in zip(ECO_L2_COLS, ECO_L2_LEVELS):
+        out[col] = (out["ecoregion_l2"] == level).astype(int)
+    for col, level in zip(RUCC_COLS, RUCC_LABELS[1:]):
+        out[col] = (out["rucc_group"] == level).astype(int)
     return out.drop(columns=["tree_of_heaven_trees"])
 
 

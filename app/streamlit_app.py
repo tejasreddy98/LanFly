@@ -6,6 +6,7 @@ Run locally from the repo root:
 """
 
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -51,13 +52,14 @@ MAP_METRICS = {
     "Annual precipitation (in)": ("precip_annual", "linear"),
 }
 FEATURE_SETS = {
-    "A": "Feature set A: effort, climate, location",
+    "A": "Feature set A: effort, climate, location, county categories",
     "B": "Feature set B: A + last year's sightings",
 }
 FS_DETAIL = {
-    "A": "7 predictors: observer effort, mean annual temperature, minimum winter temperature, mean summer "
-         "maximum temperature, annual precipitation, latitude, longitude.",
-    "B": "8 predictors: everything in A plus the previous year's sighting count (log).",
+    "A": "25 predictors: observer effort, mean annual temperature, minimum winter temperature, mean summer "
+         "maximum temperature, annual precipitation, latitude, longitude, plus 0/1 indicators for Census "
+         "division, EPA Level II ecoregion, rural–urban group, interstate access and rail access.",
+    "B": "26 predictors: everything in A plus the previous year's sighting count (log).",
 }
 
 st.sidebar.title("Spotted Lanternfly Population Model")
@@ -299,7 +301,13 @@ elif page == "Model Evaluation":
     names = {"log_effort": "Observer effort (log)", "tavg_annual": "Mean annual temperature",
              "tmin_winter": "Minimum winter temperature", "tmax_summer": "Mean summer maximum temperature",
              "precip_annual": "Annual precipitation", "lat": "Latitude", "lon": "Longitude",
-             "lag_log_count": "Previous-year sightings (log)"}
+             "lag_log_count": "Previous-year sightings (log)",
+             "has_interstate": "Has an interstate", "has_rail": "Has a rail line"}
+    for col in coef["feature"].unique():   # 0/1 category columns, e.g. eco2_mixed_wood_plains
+        for prefix, label in [("div_", "Census division"), ("eco2_", "Ecoregion"), ("rucc_", "Rural–urban")]:
+            if col.startswith(prefix):
+                level = re.sub(r"^(\d)_(\d)_", r"\1–\2_", col[len(prefix):])   # 2_3_smaller -> 2–3_smaller
+                names[col] = f"{label}: " + level.replace("_", " ").capitalize()
     c = coef[coef["feature_set"] == FS]
     c = c.assign(feature=c["feature"].map(names).fillna(c["feature"]))
     c = c.reindex(c["coef_std"].abs().sort_values().index)
@@ -308,7 +316,9 @@ elif page == "Model Evaluation":
     fig.update_layout(height=60 + 38 * len(c), margin=dict(t=10))
     st.plotly_chart(fig, width="stretch")
     st.caption("Coefficients correspond to a one-standard-deviation change in each predictor. The temperature "
-               "predictors are highly collinear, so their individual coefficients should be interpreted jointly.")
+               "predictors are highly collinear, so their individual coefficients should be interpreted jointly. "
+               "Category indicators are relative to a baseline group: South Atlantic division, Southeastern USA "
+               "Plains ecoregion and large metro counties (rural–urban code 1).")
 
 # ----------------------------------------------------------------------- About
 else:
@@ -320,7 +330,7 @@ county characteristics?
 
 **Data sources.** Research-grade iNaturalist observations (accessed via GBIF); NOAA nClimDiv county
 climate series; USDA Forest Service FIA inventory and GBIF records of host plants; USDA ERS
-Rural–Urban Continuum Codes; EPA Level III ecoregions; and Census TIGER road and rail networks.
+Rural–Urban Continuum Codes; EPA Level II ecoregions; and Census TIGER road and rail networks.
 
 **Unit of analysis.** County-year, eastern United States, 2014–2025.
 
