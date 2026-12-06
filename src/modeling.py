@@ -123,7 +123,7 @@ def _county_columns():
     """Static per-county predictors: host plants and county features."""
     feat = ds.load_county_features()[["fips", "metro", "census_division", "has_interstate",
                                       "rail_km_per_km2", "interstate_km_per_km2", "rucc_2023",
-                                      "ecoregion_l3", "pop_density_km2"]]
+                                      "ecoregion_l3", "ecoregion_l2", "pop_density_km2"]]
     fia = pd.read_parquet(ds.PROCESSED / "county_hosts.parquet")[["fips", "tree_of_heaven_trees"]]
 
     # Tree of Heaven sighting rate from TRAINING years only, so test years can't leak in.

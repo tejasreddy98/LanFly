@@ -20,6 +20,7 @@ Written explanations/interpretations/reflections are done by hand.
 | 2026-12-05 | Claude Code (Claude Opus 5.5) | Removed duplicate models: Michael's two-part model moved to its own notebook on the shared table; his copy of notebook 03 (duplicate regression + superseded negative binomial) removed | `notebooks/03b_two_part_model.ipynb`, `notebooks/03_regularized_regression_michael.ipynb` (removed), `experiments/experiment_log.csv` | See below |
 | 2026-12-05 | Claude Code (Claude Opus 5.5) | Added plain OLS (A, B) and baseline logging to notebook 03; removed the negative binomial model (notebook 04) at the team's request; app updated to match (OLS and two-part model added, negative binomial removed) | `notebooks/03_regularized_regression.ipynb`, `notebooks/04_negative_binomial.ipynb` (removed), `app/prepare_data.py`, `app/streamlit_app.py`, `app/data/model_predictions.parquet`, `experiments/experiment_log.csv` | See below |
 | 2026-12-05 | Claude Code (Claude Opus 5.5) | Fixed duplicate county-years (GADM areas merged into one FIPS were not summed); rebuilt processed data, modeling table and all model results. Dashboard feature-set switch (A/B) with an A-vs-B comparison chart | `src/data_sources.py`, notebooks 02–03b (re-run), `data/processed/`, `experiments/experiment_log.csv`, `app/prepare_data.py`, `app/streamlit_app.py`, `app/data/` | See below |
+| 2026-12-06 | Claude Code (Claude Opus 5.5) | Added EPA Level II ecoregion (`ecoregion_l2`) to the county features and modeling table, to group the small Level III regions | `src/data_sources.py`, `src/modeling.py`, `data/processed/county_features.parquet`, `data/processed/model_table.*` | See below |
 
 ## Verification: 2026-10-27 data loading
 - **iNaturalist:** 98,859 rows vs. 98,856 from the API's `total_results` at the start (3 new sightings during the download); 0 duplicate IDs. The first attempt died silently at 23,800 rows, so the download was made resumable with retries.
@@ -113,6 +114,11 @@ Written explanations/interpretations/reflections are done by hand.
 - **Everything downstream re-run:** notebooks 02, 02b, 02c, 02d (processed tables), the modeling table, 02e, 03 and 03b, and the app data. All test RMSEs fell by about 0.005 and the ranking is unchanged (two-part B 0.509, Elastic Net B 0.520, persistence 0.551, two-part A 1.201). Clusters unchanged (same k and labels). EDA statistics quoted in the slides are unchanged at the precision shown, except the effort log-log slope (0.51 → 0.53).
 - **Feature-set switch:** the app fits every model for both feature sets; its scores match the experiment log for all 11 models. Every page was tested under both A and B with Streamlit's headless test.
 
+## Verification: 2026-12-06 Level II ecoregion
+- **Same source, same assignment:** `_county_ecoregions` now also reads `NA_L2NAME` from the EPA `us_eco_l3.zip` already used for Level III. Re-running it reproduced the existing `ecoregion_l3` and `ecoregion_l1` for all 3,108 counties with zero mismatches, and every Level III region falls in exactly one Level II region.
+- **Data files updated without a full rebuild:** `ecoregion_l2` was joined by FIPS into the saved `county_features.parquet` and modeling table (placed after `ecoregion_l3`, where `build_model_table()` puts it). All other columns and the 8,773 rows were checked to be identical to before. No model results change, because no feature set uses ecoregions yet.
+- **Result:** 34 Level III regions in the modeling table group into 8 Level II regions. The smallest, Temperate Prairies, still has only 49 rows (22 in training).
+
 ## Prompts
 Prompts were given conversationally in Claude Code. Key requests:
 1. "Given that description, what other questions need to be answered to define the project scope and objectives?"
@@ -134,3 +140,4 @@ Prompts were given conversationally in Claude Code. Key requests:
 17. "Go ahead with 1-7, then let me review" (repo tidy-up: README data sources and decisions, to-do status, walkthrough deck labeled internal).
 18. "In the dashboard, let's add a way to toggle between each feature set ... in a clear and obvious comparison" (feature set A is the presentation default).
 19. "How much impact is this bug having?" then "Yes, fix it at the source, then commit and push."
+20. "How many unique regions are in ecoregion_l3?" then "How would we merge them into other groups" then "Let's add ecoregion_l2" (EPA Level II grouping proposed by Claude, chosen by the team).

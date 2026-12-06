@@ -423,7 +423,7 @@ def load_county_features(refresh=False):
     """Return one row per lower-48 county with categorical and transport features.
 
     Categorical: census_division, rucc_2023 (1-9) / metro (Metro, Nonmetro),
-    ecoregion_l3 / ecoregion_l1 (largest share of county area), has_interstate, has_rail.
+    ecoregion_l3 / ecoregion_l2 / ecoregion_l1 (largest share of county area), has_interstate, has_rail.
     Numeric: pop_2020, pop_density_km2, interstate_km_per_km2, rail_km_per_km2.
     """
     path = PROCESSED / "county_features.parquet"
@@ -482,17 +482,19 @@ def _load_rucc(refresh=False):
 
 
 def _county_ecoregions(counties, refresh=False):
-    """EPA Level III (and Level I) ecoregion covering the largest share of each county."""
+    """EPA Level III ecoregion covering the largest share of each county, plus the Level II and
+    Level I regions that contain it (each Level III region sits inside exactly one of each)."""
     path = RAW / "us_eco_l3.zip"
     _download(ECO_L3_URL, path, refresh)
-    eco = gpd.read_file(path)[["US_L3NAME", "NA_L1NAME", "geometry"]].to_crs(EQUAL_AREA)
+    eco = gpd.read_file(path)[["US_L3NAME", "NA_L2NAME", "NA_L1NAME", "geometry"]].to_crs(EQUAL_AREA)
     eco["geometry"] = eco.geometry.simplify(500)   # 500 m tolerance: plenty for a county majority
     pieces = gpd.overlay(counties[["fips", "geometry"]], eco, how="intersection", keep_geom_type=True)
     pieces["area"] = pieces.geometry.area
-    by = pieces.groupby(["fips", "US_L3NAME", "NA_L1NAME"])["area"].sum().reset_index()
+    by = pieces.groupby(["fips", "US_L3NAME", "NA_L2NAME", "NA_L1NAME"])["area"].sum().reset_index()
     top = by.sort_values("area", ascending=False).drop_duplicates("fips")
-    return top.rename(columns={"US_L3NAME": "ecoregion_l3", "NA_L1NAME": "ecoregion_l1"})[
-        ["fips", "ecoregion_l3", "ecoregion_l1"]]
+    return top.rename(columns={"US_L3NAME": "ecoregion_l3", "NA_L2NAME": "ecoregion_l2",
+                               "NA_L1NAME": "ecoregion_l1"})[
+        ["fips", "ecoregion_l3", "ecoregion_l2", "ecoregion_l1"]]
 
 
 def _county_line_km(counties, url, name, keep, col, refresh=False):
